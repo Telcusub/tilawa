@@ -34,9 +34,26 @@ const STARTER = [
   { id: 'yasin-rahman', name: "Ya-Sin · Ar-Rahman · Al-Waqi'ah", items: [{ k: 's', s: 36 }, { k: 's', s: 55 }, { k: 's', s: 56 }] },
   { id: 'kahf', name: 'Al-Kahf', items: [{ k: 's', s: 18 }] },
   { id: 'quls', name: 'Al-Ikhlas · Al-Falaq · An-Nas', items: [{ k: 's', s: 112 }, { k: 's', s: 113 }, { k: 's', s: 114 }] },
+  /* Ruqyah (ilaj): the ayahs and surahs commonly recited for ruqyah */
+  { id: 'ruqyah-short', name: 'Ruqyah (short)', loop: true, items: [{ k: 's', s: 1 }, { k: 'r', s: 2, a: 255, b: 255 }, { k: 'r', s: 2, a: 285, b: 286 }, { k: 's', s: 112 }, { k: 's', s: 113 }, { k: 's', s: 114 }] },
+  { id: 'ruqyah', name: 'Ruqyah (ilaj)', loop: true, items: [
+    { k: 's', s: 1 }, { k: 'r', s: 2, a: 1, b: 5 }, { k: 'r', s: 2, a: 102, b: 102 }, { k: 'r', s: 2, a: 163, b: 164 }, { k: 'r', s: 2, a: 255, b: 257 },
+    { k: 'r', s: 2, a: 284, b: 286 }, { k: 'r', s: 3, a: 18, b: 19 }, { k: 'r', s: 7, a: 54, b: 56 }, { k: 'r', s: 7, a: 117, b: 122 },
+    { k: 'r', s: 10, a: 81, b: 82 }, { k: 'r', s: 20, a: 69, b: 69 }, { k: 'r', s: 23, a: 115, b: 118 }, { k: 'r', s: 37, a: 1, b: 10 },
+    { k: 'r', s: 46, a: 29, b: 32 }, { k: 'r', s: 55, a: 33, b: 36 }, { k: 'r', s: 59, a: 21, b: 24 }, { k: 'r', s: 72, a: 1, b: 9 },
+    { k: 's', s: 109 }, { k: 's', s: 112 }, { k: 's', s: 113 }, { k: 's', s: 114 }] },
 ];
-let mixes = (Array.isArray(LS.get('mixes', null)) ? LS.get('mixes') : STARTER).map(cleanMix).filter(Boolean);
+const FIRST_STARTERS = ['saffat-qaf', 'rand-ayah', 'rand-passage', 'rand-surah', 'amma', 'kursi', 'mulk-sajdah', 'yasin-rahman', 'kahf', 'quls'];
+const stored = LS.get('mixes', null);
+let mixes = (Array.isArray(stored) ? stored : STARTER).map(cleanMix).filter(Boolean);
 const saveMixes = () => LS.set('mixes', mixes);
+{ // starter mixes added in later versions reach people who already have mixes, once (a deleted one stays deleted)
+  const given = new Set(LS.get('starters', Array.isArray(stored) ? FIRST_STARTERS : []));
+  let added = false;
+  for (const m of STARTER) if (!given.has(m.id)) { given.add(m.id); if (!mixes.some((x) => x.id === m.id)) { mixes.push(cleanMix(m)); added = true; } }
+  LS.set('starters', [...given]);
+  if (added) saveMixes();
+}
 const newId = () => 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
 
 /* ---------- player state ---------- */

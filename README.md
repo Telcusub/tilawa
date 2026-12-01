@@ -10,6 +10,7 @@ Open the app: https://telcusub.github.io/tilawa/
 Most Quran players start a surah and play it to the end. Tilawa lets you choose what you hear and in what order.
 
 - **Hear the surahs you choose, together.** Put the surahs you like to listen to together, such as As-Saffat, Qaf and Al-Mulk, into one mix and start them with one tap. No more picking the next surah by hand.
+- **Ruqyah (ilaj).** Two ready mixes play the ayahs and surahs commonly recited for ruqyah, on loop, so they can play at home, at a bedside, or while you rest. See [Ruqyah (ilaj) mixes](#ruqyah-ilaj-mixes) below.
 - **Revise what you have memorized.** Play a random ayah from a juz you know, pause, recite the next ayahs yourself, then press Next. Or loop a short range of ayahs until it stays with you.
 - **Hear more of the Quran.** Random passage and random surah bring up parts you don't usually hear. Random surah plays every surah in its range once before it repeats any.
 - **Understand while you listen.** The ayah being recited is on screen in Uthmani script, with the Somali or English translation. The Read view follows along, and you can tap any ayah to play from there.
@@ -21,11 +22,37 @@ Most Quran players start a surah and play it to the end. Tilawa lets you choose 
 - **Mixes**: put together surahs, ayah ranges, a juz, or random picks, in any order. Example: *As-Saffat ⇄ Qaf* plays As-Saffat then Qaf, then Qaf then As-Saffat, and loops.
 - **Order**: in order, vice versa (last first), both ways (in order, then vice versa), or shuffle (a new random order each round, never the same item twice in a row). Change it while playing with the ORDER key.
 - **Random**: one ayah, a passage of 3 to 20 ayahs, or a whole surah, from the whole Quran, Juz Amma, Juz 28–30, Makki or Madani surahs, any juz or within one surah. Random surah plays every surah in its range once before any repeats.
-- **8 presets**: your first 8 mixes. Starters: As-Saffat ⇄ Qaf, Random ayah, Random passage, Random surah, Juz Amma shuffle, Ayat al-Kursi + end of Al-Baqarah, Al-Mulk · As-Sajdah, Ya-Sin · Ar-Rahman · Al-Waqi'ah (plus Al-Kahf and the last three surahs).
+- **8 presets**: your first 8 mixes. Starters: As-Saffat ⇄ Qaf, Random ayah, Random passage, Random surah, Juz Amma shuffle, Ayat al-Kursi + end of Al-Baqarah, Al-Mulk · As-Sajdah, Ya-Sin · Ar-Rahman · Al-Waqi'ah. Also in Mixes: Al-Kahf, the last three surahs, Ruqyah (short) and Ruqyah (ilaj).
 - **45 reciters**: Alafasy, Abdul Basit, Husary, Minshawi, Sudais, Shuraim, Maher, Ghamdi, Shatri, Ajamy, Dossari, Qatami and more. Set one for everything, one per mix, one per item, or "a different reciter each time".
 - **Mushaf window**: the ayah being recited in Uthmani script, with the Somali or English translation (or both, or Arabic only). **Read** view: the whole surah, follows the recitation, tap any ayah to play from there.
 - Basmala before each surah (not Al-Fatiha or At-Tawbah), sleep timer (15 to 90 minutes, or end of surah), lock-screen and headset controls, carry on where you stopped, backup code for your mixes.
 - Installable on the home screen; the app and every surah text you have opened work offline. Audio needs a connection.
+
+## Ruqyah (ilaj) mixes
+
+Two ready mixes are in **Mixes**. Both play on **Loop** until you stop them; turn Loop off on the player to hear them once.
+
+**Ruqyah (short)**: Al-Fatiha · Ayat al-Kursi (2:255) · the last two ayahs of Al-Baqarah (2:285–286) · Al-Ikhlas · Al-Falaq · An-Nas
+
+**Ruqyah (ilaj)**, the longer set:
+
+| Surah | Ayahs |
+|---|---|
+| Al-Fatiha (1) | whole surah |
+| Al-Baqarah (2) | 1–5, 102, 163–164, 255–257, 284–286 |
+| Ali 'Imran (3) | 18–19 |
+| Al-A'raf (7) | 54–56, 117–122 |
+| Yunus (10) | 81–82 |
+| Ta-Ha (20) | 69 |
+| Al-Mu'minun (23) | 115–118 |
+| As-Saffat (37) | 1–10 |
+| Al-Ahqaf (46) | 29–32 |
+| Ar-Rahman (55) | 33–36 |
+| Al-Hashr (59) | 21–24 |
+| Al-Jinn (72) | 1–9 |
+| Al-Kafirun, Al-Ikhlas, Al-Falaq, An-Nas (109, 112–114) | whole surahs |
+
+Lists of ruqyah ayahs differ a little from teacher to teacher. Tap the pencil next to either mix in **Mixes** to add or remove ayahs, or build your own (see below). To put one on a preset button, tap **↑** next to it in **Mixes** until it is in the top eight.
 
 ## How to make your own mix
 

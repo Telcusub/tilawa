@@ -269,6 +269,41 @@ with sync_playwright() as p:
     dp.screenshot(path=str(SHOTS / '09-desktop.png'))
     dp.keyboard.press('Space'); dp.wait_for_timeout(200)
     check(dp.evaluate('window.__tl.S.want') is False, 'desktop: Space pauses')
+
+    for c in (small, desk, ctx):   # stop the other players so only this test's requests are recorded
+        c.close()
+    print('13. ruqyah mixes: there for new users, added once for existing users, and play in order')
+    fresh = br.new_context(viewport={'width': 390, 'height': 844})
+    fresh.route(re.compile(r'https://(everyayah\.com|cdn\.islamic\.network)/.*'), audio_route)
+    fp = fresh.new_page(); fp.goto(BASE + '/?test=1'); fp.wait_for_function('window.__tl')
+    ids = fp.evaluate('window.__tl.mixes.map(m => m.id)')
+    check(ids[:8] == ['saffat-qaf', 'rand-ayah', 'rand-passage', 'rand-surah', 'amma', 'kursi', 'mulk-sajdah', 'yasin-rahman'] and 'ruqyah-short' in ids and 'ruqyah' in ids, 'new user: presets unchanged, both ruqyah mixes in Mixes')
+    old = [{'id': 'saffat-qaf', 'name': 'As-Saffat ⇄ Qaf', 'items': [{'k': 's', 's': 37}, {'k': 's', 's': 50}], 'order': 'both', 'loop': True},
+           {'id': 'mine', 'name': 'Saffat · Qaf · Mulk', 'items': [{'k': 's', 's': 37}, {'k': 's', 's': 50}, {'k': 's', 's': 67}]}]
+    fp.evaluate(f"localStorage.clear(); localStorage.setItem('tl.mixes', JSON.stringify({json.dumps(old)}))")
+    fp.reload(); fp.wait_for_function('window.__tl')
+    ids = fp.evaluate('window.__tl.mixes.map(m => m.id)')
+    check(ids == ['saffat-qaf', 'mine', 'ruqyah-short', 'ruqyah'], f'existing user: own mixes kept, ruqyah mixes added at the end ({ids})')
+    fp.reload(); fp.wait_for_function('window.__tl')
+    check(fp.evaluate('window.__tl.mixes.length') == 4, 'added only once')
+    fp.evaluate("(() => { const m = window.__tl.mixes; m.splice(m.findIndex(x => x.id === 'ruqyah'), 1); localStorage.setItem('tl.mixes', JSON.stringify(m)); })()")
+    fp.reload(); fp.wait_for_function('window.__tl')
+    check(not fp.evaluate("window.__tl.mixes.some(m => m.id === 'ruqyah')"), 'a deleted ruqyah mix stays deleted')
+    fp.evaluate("localStorage.clear()"); fp.reload(); fp.wait_for_function('window.__tl')
+    n0 = len(asked)
+    fp.evaluate("(() => { const i = window.__tl.mixes.findIndex(m => m.id === 'ruqyah-short'); window.__tl.mixes.unshift(window.__tl.mixes.splice(i, 1)[0]); })()")
+    fp.locator('.nav[data-v=vMix]').click()
+    fp.locator('#mList .hit').first.click()
+    wait_for(fp, '(() => { const t = window.__tl.S.cur; return t && t.s === 112 })()', 30, 'reach Al-Ikhlas')
+    f = []
+    for u in files_since(n0):
+        m = re.search(r'Alafasy_128kbps/(\d{6})\.mp3', u)
+        if m and (not f or f[-1] != m.group(1)): f.append(m.group(1))
+    want = ['001001', '001002', '001003', '001004', '001005', '001006', '001007', '002255', '002285', '002286', '001001', '112001']
+    check(f[:12] == want, f'Ruqyah (short) plays Al-Fatiha, 2:255, 2:285–286, then the basmala and Al-Ikhlas ({f[:12]})')
+    check(fp.evaluate('window.__tl.S.eng.mix.loop') is True, 'ruqyah mix loops')
+    full = fp.evaluate("window.__tl.mixes.find(m => m.id === 'ruqyah').items.length")
+    check(full == 21, f'Ruqyah (ilaj) has 21 parts ({full})')
     br.close()
 
 print(f'\n{passed} passed, {len(problems)} failed')
