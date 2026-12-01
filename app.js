@@ -637,32 +637,91 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 
 /* reciter */
 const recOpts = (cur, first) => first + RECITERS.map((r) => `<option value="${r[0]}"${cur === r[0] ? ' selected' : ''}>${esc(r[1])}${r[2] !== 'Murattal' ? ' · ' + esc(r[2]) : ''}</option>`).join('');
-/* Qari wheel: the names scroll through a fixed band, clicking as each one passes. The name resting in
-   the band when the wheel stops is the reciter. Each row keeps a real radio button, so the keyboard
-   (arrow keys) and screen readers work as on any list of choices. */
-const wheel = $('#recList');
-const W = { rows: [], h: 48, cur: -1, raf: 0, settleT: 0, touch: false, armed: false, target: null, ac: null, buf: null, lastTick: 0, idleT: 0, ticks: 0 };
+/* Qari wheel: a drum of names with its own springy motion, so the glide, the tilt, the click and the
+   colour change all move with the finger. Drag it, flick it (it glides on and lands with a soft spring),
+   pull past either end (it stretches and springs back), or tap a name to roll it into the band.
+   The name that lands in the band is the reciter. The real radio buttons stay in the page, hidden,
+   so the keyboard (arrow keys) and screen readers work as on any list of choices. */
+const wheel = $('#recList'), wBox = $('#wheel'), wBase = $('#wBase'), wBand = $('#wBand');
+const STEP = 18 * Math.PI / 180;                     // each name sits 18 degrees further round the drum
+const SPRING = { tau: 0.38, vs: 220, k: 170, z: 0.62 };   // glide length, hand-over speed, spring stiffness and damping ("Springy")
+const W = { n: 0, inputs: [], base: [], band: [], h: 48, rad: 0, max: 0, p: 0, v: 0, mode: 'idle', target: 0, raf: 0, last: 0,
+  cur: -1, drag: null, samples: [], wheelT: 0, dirty: false, armed: false, ac: null, buf: null, lastTick: 0, idleT: 0, ticks: 0 };
 const REDUCE = matchMedia('(prefers-reduced-motion: reduce)');
 function renderRecs() {
-  const row = (id, name, sub) => `<li><label><input type="radio" name="rec" value="${id}"${set.rec === id ? ' checked' : ''}><b>${esc(name)}</b><small>${esc(sub)}</small></label></li>`;
-  wheel.innerHTML = row('rot', 'A different reciter each time', 'Changes with every surah or passage') + RECITERS.map((r) => row(r[0], r[1], r[2])).join('');
-  W.rows = [...wheel.children]; W.cur = -1; W.armed = false; W.target = null;
+  const list = [['rot', 'A different reciter each time', 'Changes with every surah or passage']].concat(RECITERS.map((r) => [r[0], r[1], r[2]]));
+  wheel.innerHTML = list.map(([id, name, sub]) => `<li><label><input type="radio" name="rec" value="${id}"${set.rec === id ? ' checked' : ''}>${esc(name)}, ${esc(sub)}</label></li>`).join('');
+  const row = ([, name, sub]) => `<div class="wrow" hidden><b>${esc(name)}</b><small>${esc(sub)}</small></div>`;
+  wBase.innerHTML = list.map(row).join(''); wBand.innerHTML = list.map(row).join('');
+  W.n = list.length; W.inputs = [...wheel.querySelectorAll('input')]; W.base = [...wBase.children]; W.band = [...wBand.children];
+  W.cur = -1; W.armed = false; W.mode = 'idle'; W.v = 0; W.drag = null;
   $('#optLite').checked = set.lite; $('#optBasm').checked = set.basm; $('#optClick').checked = set.click;
 }
-const wheelIdx = () => clamp(Math.round(wheel.scrollTop / W.h), 0, W.rows.length - 1);
+function wheelMeasure() {
+  W.h = wBox.clientHeight / 5 || 48; W.rad = W.h / STEP; W.max = (W.n - 1) * W.h;
+}
+const rubber = (o) => { const D = wBox.clientHeight || 240; return (1 - 1 / (o * 0.55 / D + 1)) * D; };   // the ends give, less and less
+const wDisp = () => W.p < 0 ? -rubber(-W.p) : W.p > W.max ? W.max + rubber(W.p - W.max) : W.p;
+W.disp = wDisp;
+const wIdx = (x) => clamp(Math.round(x / W.h), 0, W.n - 1);
 function wheelDraw() {
-  W.raf = 0;
-  const st = wheel.scrollTop, flat = REDUCE.matches;
-  W.rows.forEach((li, k) => {
-    const d = (k * W.h - st) / W.h, a = Math.abs(d), lab = li.firstChild;
-    if (a > 4) { if (!li.far) { li.far = true; lab.style.opacity = '0'; li.classList.remove('on'); } return; }
-    li.far = false;
-    lab.style.transform = flat ? '' : `perspective(420px) rotateX(${(-d * 21).toFixed(1)}deg) scale(${(1 - Math.min(a, 3) * 0.04).toFixed(3)})`;
-    lab.style.opacity = Math.max(0.15, 1 - a * 0.26).toFixed(2);
-    li.classList.toggle('on', a < 0.5);
-  });
-  const i = wheelIdx();
+  W.dirty = false;
+  const P = wDisp(), flat = REDUCE.matches;
+  for (let k = 0; k < W.n; k++) {
+    const d = (k * W.h - P) / W.h, th = d * STEP, b = W.base[k], h = W.band[k];
+    if (Math.abs(th) > 1.2) { if (!b.hidden) b.hidden = true; if (!h.hidden) h.hidden = true; continue; }
+    const y = flat ? d * W.h : W.rad * Math.sin(th), r = flat ? '' : ` perspective(600px) rotateX(${(-th * 57.2958).toFixed(2)}deg)`;
+    b.hidden = false;
+    b.style.transform = `translate3d(0,${(2 * W.h + y).toFixed(2)}px,0)${r}`;
+    b.style.opacity = (flat ? Math.max(0, 1 - Math.abs(d) * 0.3) : Math.pow(Math.max(0, Math.cos(th)), 2.4)).toFixed(3);
+    const near = Math.abs(d) < 1.6;
+    h.hidden = !near;
+    if (near) h.style.transform = `translate3d(0,${y.toFixed(2)}px,0)${r}`;
+  }
+  const i = wIdx(P);
   if (i !== W.cur) { if (W.cur >= 0) wheelTick(); W.cur = i; }
+}
+const wPaint = () => { if (!W.dirty) { W.dirty = true; requestAnimationFrame(wheelDraw); } };
+function wheelStep(t) {
+  let dt = Math.min(0.05, (t - W.last) / 1000);
+  W.last = t;
+  const o = SPRING, z = REDUCE.matches ? 1 : o.z;
+  while (dt > 0) {                                   // small steps keep the spring exact on slow phones too
+    const s = Math.min(0.004, dt);
+    dt -= s;
+    if (W.mode === 'glide') {
+      W.v *= Math.exp(-s / o.tau); W.p += W.v * s;
+      if (W.p < 0 || W.p > W.max) { W.mode = 'spring'; W.target = W.p < 0 ? 0 : W.max; }
+      else if (Math.abs(W.v) < o.vs) { W.mode = 'spring'; W.target = wIdx(W.p + W.v * 0.1) * W.h; }
+    } else if (W.mode === 'spring') {
+      W.v += (-o.k * (W.p - W.target) - 2 * z * Math.sqrt(o.k) * W.v) * s; W.p += W.v * s;
+      if (Math.abs(W.p - W.target) < 0.25 && Math.abs(W.v) < 6) { W.p = W.target; W.v = 0; W.mode = 'idle'; }
+    }
+  }
+  wheelDraw();
+  if (W.mode === 'glide' || W.mode === 'spring') { W.raf = requestAnimationFrame(wheelStep); return; }
+  W.raf = 0;
+  if (W.mode === 'idle' && W.armed) commitRec(wIdx(W.p));   // landed: this name is the reciter
+}
+function wheelGo() { if (!W.raf) { W.last = performance.now(); W.raf = requestAnimationFrame(wheelStep); } }
+function wheelHalt() { if (W.raf) { cancelAnimationFrame(W.raf); W.raf = 0; } clearTimeout(W.wheelT); }
+function wheelTo(i) {                    // roll row i into the band; it counts even if the sheet closes before it lands
+  if (i < 0) return;
+  if (W.mode === 'idle' && Math.abs(W.p - i * W.h) < 0.5) { commitRec(i); return; }
+  W.mode = 'spring'; W.target = i * W.h;
+  wheelGo();
+}
+function wheelAim() {                    // where the wheel is heading now
+  if (W.mode === 'spring') return wIdx(W.target);
+  if (W.mode === 'glide') return wIdx(W.p + W.v * SPRING.tau);
+  return wIdx(wDisp());
+}
+function wheelDone() {                   // the sheet is closing: the name the wheel is landing on counts
+  wheelHalt();
+  if (W.armed && W.n) commitRec(wheelAim());
+  W.mode = 'idle'; W.v = 0; W.drag = null; W.armed = false;
+  if (W.n) { W.p = clamp(W.p, 0, W.max); W.p = wIdx(W.p) * W.h; }
+  clickRest();
 }
 function clickReady() {                  // the click sound needs a tap before the browser lets it play
   if (!set.click) return;
@@ -699,24 +758,8 @@ function wheelTick() {
   src.start();
   clearTimeout(W.idleT); W.idleT = setTimeout(clickRest, 2500);
 }
-function wheelSettle() {                 // the wheel has stopped (and no finger is on it): take the name in the band
-  clearTimeout(W.settleT);
-  W.settleT = setTimeout(() => { if (!W.touch && W.armed) { commitRec(W.target != null ? W.target : wheelIdx()); W.target = null; } }, 200);
-}
-function wheelTo(i) {                    // roll row i into the band; it counts even if the sheet closes before it gets there
-  if (i < 0) return;
-  if (Math.abs(wheel.scrollTop - i * W.h) < 1) { W.target = null; commitRec(i); return; }
-  W.target = i;
-  wheel.scrollTo({ top: i * W.h, behavior: REDUCE.matches ? 'auto' : 'smooth' });
-}
-function wheelDone() {                   // the sheet is closing: whatever is in the band counts
-  clearTimeout(W.settleT);
-  if (W.armed && W.rows.length) commitRec(W.target != null ? W.target : wheelIdx());
-  W.armed = false; W.touch = false; W.target = null;
-  clickRest();
-}
 function commitRec(i) {
-  const inp = W.rows[i] && W.rows[i].querySelector('input');
+  const inp = W.inputs[i];
   if (!inp) return;
   inp.checked = true;
   if (inp.value !== set.rec) chooseRec(inp.value);
@@ -728,33 +771,72 @@ function chooseRec(id) {
   toast(id === 'rot' ? 'A different reciter ' + (live ? 'from the next surah' : 'each time') : 'Reciter: ' + REC[id].name);
   ui();
 }
-wheel.addEventListener('scroll', () => { if (!W.raf) W.raf = requestAnimationFrame(wheelDraw); wheelSettle(); }, { passive: true });
-wheel.addEventListener('scrollend', wheelSettle);
-const grab = () => { W.armed = true; W.target = null; clickReady(); };   // a finger or the mouse wheel takes over from any tap roll
-wheel.addEventListener('touchstart', () => { W.touch = true; grab(); }, { passive: true });
-const wheelUp = () => { W.touch = false; clickReady(); wheelSettle(); };
-wheel.addEventListener('touchend', wheelUp, { passive: true });
-wheel.addEventListener('touchcancel', wheelUp, { passive: true });
-wheel.addEventListener('pointerdown', grab);
-wheel.addEventListener('wheel', grab, { passive: true });
-wheel.addEventListener('keydown', () => { W.armed = true; clickReady(); });
-wheel.addEventListener('click', (e) => {   // tap a name: it rolls into the band
-  const li = e.target.closest('li');
-  if (!li) return;
-  e.preventDefault();
+wBox.addEventListener('pointerdown', (e) => {
+  if (e.button > 0 || W.drag) return;
   W.armed = true; clickReady();
-  wheelTo(W.rows.indexOf(li));
+  try { wBox.setPointerCapture(e.pointerId); } catch (x) {}
+  const moving = (W.mode === 'glide' || W.mode === 'spring') && Math.abs(W.v) > 150;
+  wheelHalt();
+  const t = performance.now();
+  W.mode = 'drag'; W.v = 0;
+  W.drag = { id: e.pointerId, y: e.clientY, p: W.p, t, moved: 0, moving };
+  W.samples = [{ t, p: W.p }];
 });
-wheel.addEventListener('change', (e) => {  // arrow keys on the focused choice
-  W.armed = true;
-  wheelTo(W.rows.indexOf(e.target.closest('li')));
+wBox.addEventListener('pointermove', (e) => {
+  const g = W.drag;
+  if (!g || e.pointerId !== g.id) return;
+  const dy = e.clientY - g.y, t = performance.now();
+  g.moved = Math.max(g.moved, Math.abs(dy));
+  W.p = g.p - dy;
+  W.samples.push({ t, p: W.p });
+  while (W.samples.length > 2 && t - W.samples[0].t > 100) W.samples.shift();
+  wPaint();
+});
+function wheelRelease(e, cancel) {
+  const g = W.drag;
+  if (!g || e.pointerId !== g.id) return;
+  W.drag = null; clickReady();
+  const t = performance.now();
+  if (!cancel && g.moved < 6 && t - g.t < 350) {
+    if (g.moving) { W.mode = 'spring'; W.target = wIdx(wDisp()) * W.h; wheelGo(); return; }   // a tap on a spinning wheel just stops it
+    const r = wBox.getBoundingClientRect(), off = e.clientY - (r.top + r.height / 2);         // a tap on a name rolls it into the band
+    const d = REDUCE.matches ? off / W.h : Math.asin(clamp(off / W.rad, -1, 1)) / STEP;
+    wheelTo(wIdx(wDisp() + d * W.h));
+    return;
+  }
+  const a = W.samples[0], b = W.samples[W.samples.length - 1];
+  W.v = !cancel && t - b.t < 60 && b.t > a.t ? clamp((b.p - a.p) / ((b.t - a.t) / 1000), -7000, 7000) : 0;
+  if (W.p < 0 || W.p > W.max) { W.mode = 'spring'; W.target = W.p < 0 ? 0 : W.max; } else W.mode = 'glide';
+  wheelGo();
+}
+wBox.addEventListener('pointerup', (e) => wheelRelease(e, false));
+wBox.addEventListener('pointercancel', (e) => wheelRelease(e, true));
+wBox.addEventListener('wheel', (e) => {     // mouse wheel and trackpad
+  e.preventDefault();
+  if (W.drag) return;
+  W.armed = true; clickReady();
+  if (e.deltaMode !== 0 || Math.abs(e.deltaY) >= 50) {   // a mouse with notches: one name per notch
+    if (!e.deltaY) return;
+    const from = W.mode === 'spring' ? wIdx(W.target) : wIdx(wDisp());
+    clearTimeout(W.wheelT);
+    wheelTo(clamp(from + Math.sign(e.deltaY), 0, W.n - 1));
+    return;
+  }
+  wheelHalt();                           // a trackpad: the wheel follows the fingers, then lands
+  W.mode = 'wheel'; W.v = 0;
+  W.p = clamp(W.p + e.deltaY * (e.deltaMode === 1 ? W.h : e.deltaMode === 2 ? W.h * 5 : 1), -W.h * 2, W.max + W.h * 2);
+  wPaint();
+  W.wheelT = setTimeout(() => { W.mode = 'glide'; W.v = 0; wheelGo(); }, 90);
+}, { passive: false });
+wheel.addEventListener('change', (e) => {  // arrow keys (or a screen reader) on the hidden choices
+  W.armed = true; clickReady();
+  wheelTo(W.inputs.indexOf(e.target));
 });
 $('#kRec').addEventListener('click', () => {
   clickReady();
   renderRecs(); openSheet('shRec');
-  W.h = W.rows[0].offsetHeight || 48;
-  const i = Math.max(0, W.rows.findIndex((li) => li.querySelector('input').checked));
-  wheel.scrollTop = i * W.h;
+  wheelMeasure();
+  W.p = Math.max(0, W.inputs.findIndex((x) => x.checked)) * W.h;
   wheelDraw();
 });
 $('#optClick').addEventListener('change', (e) => { set.click = e.target.checked; saveSet(); if (set.click) clickReady(); else clickRest(); });
