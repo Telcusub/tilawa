@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src https:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self' https: blob:; connect-src 'self' https:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#070708">
@@ -91,6 +91,8 @@ svg{display:block}
 .mhead{display:flex;justify-content:space-between;align-items:center;gap:8px;font:600 11px/1.2 'Chakra Petch',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
 .mhead b{color:var(--orange);font-weight:600}
 .empty-hint{margin:0;text-align:center;color:var(--mute);font-size:15px}
+.ref{margin:0;text-align:center;font-size:12.5px;line-height:1.45;color:var(--mute)}
+.ar.dua{font-size:calc(var(--fs) * .85);line-height:1.9}
 
 /* nameplate, keys, presets */
 .prow{display:flex;align-items:center;gap:10px}
@@ -101,6 +103,8 @@ svg{display:block}
 .plate:active{transform:translateY(2px)}
 .model{font:13px Audiowide,sans-serif;color:#d9d6cf}
 .prow .key:first-of-type{margin-left:auto}
+.key.ruq{height:42px;padding:0 13px;border-radius:12px}
+.key.ruq .tx{font-size:14px;letter-spacing:.12em}
 .key{border:0;border-radius:14px;display:grid;place-items:center;color:var(--glow);background:linear-gradient(180deg,#2c2c31,#151518);
  box-shadow:inset 0 1px 0 rgb(255 255 255/.13),inset 0 -2px 0 rgb(0 0 0/.55),0 4px 0 #000,0 8px 14px rgb(0 0 0/.6);transition:transform .08s,box-shadow .08s}
 .key svg{filter:drop-shadow(0 0 5px var(--glow))}
@@ -207,6 +211,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
 .rl label:has(input:checked){box-shadow:0 0 0 1.5px var(--glow)}
 .about p{margin:8px 0;font-size:14px;color:#cfcbc2}
 .about ul{margin:6px 0;padding-left:20px;font-size:14px;color:#cfcbc2}
+.about ul.duas li{margin-bottom:8px}.about .arn{font-size:19px;line-height:1.8;padding:0}
 
 /* mini player */
 .dock{flex:none;display:flex;align-items:center;gap:8px;padding:8px max(3vw,10px);background:linear-gradient(180deg,#1d1d21,#111113);box-shadow:inset 0 1px 0 rgb(255 255 255/.08),0 -6px 18px rgb(0 0 0/.5)}
@@ -223,7 +228,8 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
 .toast.show{opacity:1}
 
 @media (min-width:430px){.digits{--w:36px;--h:64px;--t:7px}.colon{gap:20px}}
-@media (max-width:370px){.digits{--w:26px;--h:48px;--t:5px;gap:5px}.lbl{letter-spacing:.08em}.prow .model{display:none}}
+@media (max-width:440px){.prow .model{display:none}}
+@media (max-width:370px){.digits{--w:26px;--h:48px;--t:5px;gap:5px}.lbl{letter-spacing:.08em}.key.ruq{padding:0 9px}.key.ruq .tx{letter-spacing:.06em}.plate{padding:9px 11px}}
 @media (min-width:1000px){
  .playwrap{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:24px;max-width:1240px;margin:0 auto;align-items:start}
  .playwrap .fit{margin:0}
@@ -259,6 +265,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
    <div class="prow">
     <button class="plate" id="home" aria-label="Tilawa: show the current ayah">TILAWA</button>
     <span class="model">TL-87</span>
+    <button class="key ruq" id="kRuq" aria-label="Ruqyah: play the ruqyah ayahs and duas" aria-pressed="false"><span class="tx">RUQYAH</span></button>
     <button class="key sm" id="kRand" aria-label="Random: ayah, passage or surah" aria-haspopup="dialog"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="8.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.6" fill="currentColor"/></svg></button>
     <button class="key sm" id="kRec" aria-label="Choose reciter" aria-haspopup="dialog"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
    </div>
@@ -388,7 +395,10 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
 <div class="sheet" id="shInfo" hidden role="dialog" aria-modal="true" aria-labelledby="shInfoT"><div class="sheet-in about">
  <div class="sh-head"><b id="shInfoT">Tilawa</b><button class="btn sm ghost js-close">Close</button></div>
  <p>A Quran mix player: random ayahs, random passages, random surahs and your own mixes, like <b>As-Saffat then Qaf, and the other way round</b>.</p>
- <p><b>Ruqyah (ilaj)</b>: two ready mixes in Mixes, both on loop. <b>Ruqyah (short)</b>: Al-Fatiha, Ayat al-Kursi, the last two ayahs of Al-Baqarah, Al-Ikhlas, Al-Falaq and An-Nas. <b>Ruqyah (ilaj)</b>: the longer set of ruqyah ayahs. Use ↑ in Mixes to put one on a preset button.</p>
+ <p class="cap">Ruqyah</p>
+ <p>Tap <b>RUQYAH</b> on the player and it plays at once, on loop: the ruqyah ayahs, then authentic duas. Tap it again to pause.</p>
+ <div id="ruqInfo"></div>
+ <p>Also in Mixes: two ruqyah mixes of ayahs only, both on loop. <b>Ruqyah (short)</b>: Al-Fatiha, Ayat al-Kursi, the last two ayahs of Al-Baqarah, Al-Ikhlas, Al-Falaq and An-Nas. <b>Ruqyah (ilaj)</b>: the longer set of ruqyah ayahs. Use ↑ in Mixes to put one on a preset button.</p>
  <p class="cap">Keys</p>
  <ul>
   <li><b>Prev / Next</b>: one ayah back or forward. <b>Skip</b>: jump to the next surah or item in the mix.</li>
@@ -413,8 +423,10 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
 <div class="toast" id="toast" role="status"></div>
 <audio id="au" preload="auto" playsinline></audio>
 <script src="meta.js?v=1"></script>
-<script src="reciters.js?v=1"></script>
-<script src="engine.js?v=1"></script>
-<script src="app.js?v=2"></script>
+<script src="reciters.js?v=3"></script>
+<script src="duas.js?v=3"></script>
+<script src="mp3.js?v=3"></script>
+<script src="engine.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

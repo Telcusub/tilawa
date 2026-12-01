@@ -8,14 +8,16 @@
            { k: 'ra', sc }           one random ayah from scope sc
            { k: 'rp', sc, n }        a random passage of n ayahs from scope sc
            { k: 'rs', sc }           a random whole surah from scope sc (no repeats until every surah in scope has played)
+           { k: 'd',  d }            a dua recording (duas.js)
            any item may carry rec: reciter id, which wins over the mix reciter
    Scopes: 'all' | 'j:30' | 'j:28-30' | 's:2' | 'mk' (Makki surahs) | 'md' (Madani surahs)
    Order:  fwd = in order, rev = vice versa (last item first), both = in order then vice versa, shuf = new random order each round
-   Track:  { s, a, rec, item, first, last }  a = 0 is the basmala before ayah 1 */
+   Track:  { s, a, rec, item, first, last }  a = 0 is the basmala before ayah 1; a dua track is { d, s: 0, a: 0 } */
 (function (root) {
   // In the page, meta.js and reciters.js are loaded first and put their tables on window (they use var).
-  const M = typeof module !== 'undefined' ? Object.assign({}, require('./meta.js'), require('./reciters.js')) : root;
+  const M = typeof module !== 'undefined' ? Object.assign({}, require('./meta.js'), require('./reciters.js'), require('./duas.js')) : root;
   const { SURAH, JUZ, RECITERS } = M;
+  const DUAS = M.DUAS || {};
   const COUNT = SURAH.map((x) => x[4]);
   const START = [];
   let g = 1;
@@ -92,6 +94,7 @@
       case 'ra': return `Random ayah · ${scopeName(it.sc)}`;
       case 'rp': return `Random ${it.n || 5} ayahs · ${scopeName(it.sc)}`;
       case 'rs': return `Random surah · ${scopeName(it.sc)}`;
+      case 'd': return `Dua: ${DUAS[it.d] ? DUAS[it.d].t : it.d}`;
     }
     return '?';
   }
@@ -118,6 +121,7 @@
       case 'ra': o = { k: 'ra', sc }; break;
       case 'rp': o = { k: 'rp', sc, n: Math.min(50, Math.max(2, it.n | 0 || 5)) }; break;
       case 'rs': o = { k: 'rs', sc }; break;
+      case 'd': if (DUAS[it.d]) o = { k: 'd', d: +it.d }; break;
     }
     if (o && rec) o.rec = rec;
     return o;
@@ -135,6 +139,7 @@
   }
 
   function sources(t, lite) {          // every URL worth trying for a track, best first
+    if (t.d) return [`dua/${t.d}.mp3`];
     const r = REC[t.rec] || REC.alafasy;
     const s = t.a === 0 ? 1 : t.s, a = t.a === 0 ? 1 : t.a;   // the basmala is ayah 1:1 by the same reciter
     const file = String(s).padStart(3, '0') + String(a).padStart(3, '0') + '.mp3';
@@ -213,6 +218,7 @@
       return [];
     }
     expand(it, idx) {
+      if (it.k === 'd') return [{ d: it.d, s: 0, a: 0, rec: '', item: idx, first: true, last: true }];
       const rec = this.pickRec(it), out = [];
       for (const sg of this.segments(it)) {
         if (this.basmala && sg.a === 1 && sg.s !== 1 && sg.s !== 9) out.push({ s: sg.s, a: 0, rec, item: idx });
@@ -230,6 +236,7 @@
       const idx = this.plan[this.pi++];
       this.lastItem = idx; this.curItem = idx;
       this.tracks = this.expand(this.mix.items[idx], idx); this.ti = 0;
+      this.itemSt = this.save();           // how to get back to this item later (resume, live order changes)
       return true;
     }
     produce() {
@@ -267,7 +274,16 @@
       this.buf = null; this.ti = this.tracks.length;
     }
     progress() { return { item: this.curItem, items: this.mix.items.length, step: this.pi, steps: this.plan.length, cycle: this.cycle }; }
-    save() { return { plan: this.plan, pi: this.pi, cycle: this.cycle, bags: this.bags, lastRot: this.lastRot }; }
+    save() { return JSON.parse(JSON.stringify({ plan: this.plan, pi: this.pi, cycle: this.cycle, bags: this.bags, lastRot: this.lastRot })); }
+    /* Back to a saved point just after an item started, with that item treated as fully played:
+       the next track is the first track of the item after it. */
+    load(st) {
+      if (!st || !Array.isArray(st.plan)) return false;
+      const c = JSON.parse(JSON.stringify(st));
+      this.plan = c.plan; this.pi = c.pi | 0; this.cycle = c.cycle | 0; this.bags = c.bags || {}; this.lastRot = c.lastRot || '';
+      this.tracks = []; this.ti = 0; this.buf = null; this.done = false;
+      return true;
+    }
     /* Picks up where a saved engine left off: the same item, at ayah a of surah s (with the same reciter). */
     restore(st, s, a, rec) {
       if (!st || !Array.isArray(st.plan) || st.plan.length !== this.plan.length || st.plan.some((i) => !(i >= 0 && i < this.mix.items.length))) return false;
@@ -276,6 +292,7 @@
       this.lastRot = st.lastRot || '';
       const idx = this.plan[this.pi - 1], it = this.mix.items[idx];
       this.curItem = this.lastItem = idx; this.done = false; this.buf = null;
+      this.itemSt = this.save();
       if (it.k === 'ra' || it.k === 'rp' || it.k === 'rs') {   // a random pick can't be rebuilt: resume the exact passage
         const n = COUNT[s - 1] || 0;
         if (!(a >= 0 && a <= n)) return false;

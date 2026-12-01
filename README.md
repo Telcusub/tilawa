@@ -10,7 +10,7 @@ Open the app: https://telcusub.github.io/tilawa/
 Most Quran players start a surah and play it to the end. Tilawa lets you choose what you hear and in what order.
 
 - **Hear the surahs you choose, together.** Put the surahs you like to listen to together, such as As-Saffat, Qaf and Al-Mulk, into one mix and start them with one tap. No more picking the next surah by hand.
-- **Ruqyah (ilaj).** Two ready mixes play the ayahs and surahs commonly recited for ruqyah, on loop, so they can play at home, at a bedside, or while you rest. See [Ruqyah (ilaj) mixes](#ruqyah-ilaj-mixes) below.
+- **Ruqyah (ilaj) at one tap.** The **RUQYAH** key plays the ruqyah ayahs and authentic duas straight away, on loop, with nothing to choose first. Each part shows why it is there and where that comes from. See [Ruqyah (ilaj)](#ruqyah-ilaj) below.
 - **Revise what you have memorized.** Play a random ayah from a juz you know, pause, recite the next ayahs yourself, then press Next. Or loop a short range of ayahs until it stays with you.
 - **Hear more of the Quran.** Random passage and random surah bring up parts you don't usually hear. Random surah plays every surah in its range once before it repeats any.
 - **Understand while you listen.** The ayah being recited is on screen in Uthmani script, with the Somali or English translation. The Read view follows along, and you can tap any ayah to play from there.
@@ -19,6 +19,8 @@ Most Quran players start a surah and play it to the end. Tilawa lets you choose 
 
 ## What it does
 
+- **Smooth and unbroken**: upcoming ayahs are downloaded ahead and joined, so one ayah flows into the next with no added pause, and playback keeps going with the screen locked, like World Radio. See [How playback works](#how-playback-works).
+- **RUQYAH key**: one tap plays the ruqyah ayahs and duas, on loop.
 - **Mixes**: put together surahs, ayah ranges, a juz, or random picks, in any order. Example: *As-Saffat ⇄ Qaf* plays As-Saffat then Qaf, then Qaf then As-Saffat, and loops.
 - **Order**: in order, vice versa (last first), both ways (in order, then vice versa), or shuffle (a new random order each round, never the same item twice in a row). Change it while playing with the ORDER key.
 - **Random**: one ayah, a passage of 3 to 20 ayahs, or a whole surah, from the whole Quran, Juz Amma, Juz 28–30, Makki or Madani surahs, any juz or within one surah. Random surah plays every surah in its range once before any repeats.
@@ -28,31 +30,36 @@ Most Quran players start a surah and play it to the end. Tilawa lets you choose 
 - Basmala before each surah (not Al-Fatiha or At-Tawbah), sleep timer (15 to 90 minutes, or end of surah), lock-screen and headset controls, carry on where you stopped, backup code for your mixes.
 - Installable on the home screen; the app and every surah text you have opened work offline. Audio needs a connection.
 
-## Ruqyah (ilaj) mixes
+## Ruqyah (ilaj)
 
-Two ready mixes are in **Mixes**. Both play on **Loop** until you stop them; turn Loop off on the player to hear them once.
+Tap **RUQYAH** on the player. It starts at once and loops until you stop it; tap it again to pause. While it plays, the screen shows each ayah or dua with why it is in the ruqyah and its source. **Info** lists everything below.
 
-**Ruqyah (short)**: Al-Fatiha · Ayat al-Kursi (2:255) · the last two ayahs of Al-Baqarah (2:285–286) · Al-Ikhlas · Al-Falaq · An-Nas
+**Ayahs from the Sunnah**
 
-**Ruqyah (ilaj)**, the longer set:
-
-| Surah | Ayahs |
+| Part | Source |
 |---|---|
-| Al-Fatiha (1) | whole surah |
-| Al-Baqarah (2) | 1–5, 102, 163–164, 255–257, 284–286 |
-| Ali 'Imran (3) | 18–19 |
-| Al-A'raf (7) | 54–56, 117–122 |
-| Yunus (10) | 81–82 |
-| Ta-Ha (20) | 69 |
-| Al-Mu'minun (23) | 115–118 |
-| As-Saffat (37) | 1–10 |
-| Al-Ahqaf (46) | 29–32 |
-| Ar-Rahman (55) | 33–36 |
-| Al-Hashr (59) | 21–24 |
-| Al-Jinn (72) | 1–9 |
-| Al-Kafirun, Al-Ikhlas, Al-Falaq, An-Nas (109, 112–114) | whole surahs |
+| Al-Fatiha: a Companion recited it as ruqyah and the Prophet ﷺ approved | al-Bukhari, Muslim |
+| Ayat al-Kursi (2:255–257): protection until morning | al-Bukhari |
+| The last ayahs of Al-Baqarah (2:284–286): "they will suffice him" | al-Bukhari, Muslim |
+| Al-Ikhlas, Al-Falaq, An-Nas: the Prophet ﷺ recited them, blowing into his hands | al-Bukhari, Muslim |
 
-Lists of ruqyah ayahs differ a little from teacher to teacher. Tap the pencil next to either mix in **Mixes** to add or remove ayahs, or build your own (see below). To put one on a preset button, tap **↑** next to it in **Mixes** until it is in the top eight.
+**Ayahs scholars recite in ruqyah**: Al-Baqarah 1–5, 102, 163–164 · Ali 'Imran 18–19 · Al-A'raf 54–56, 117–122 · Yunus 81–82 · Ta-Ha 69 · Al-Mu'minun 115–118 · As-Saffat 1–10 · Al-Ahqaf 29–32 · Ar-Rahman 33–36 · Al-Hashr 21–24 · Al-Jinn 1–9 · Al-Kafirun.
+
+**Authentic duas**, in the Hisn al-Muslim recordings:
+
+| Dua | Source |
+|---|---|
+| بِسْمِ اللَّهِ الَّذِي لاَ يَضُرُّ مَعَ اسْمِهِ شَيْءٌ… (3 times) | Abu Dawud, at-Tirmidhi · sahih (al-Albani) |
+| أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ (3 times) | Muslim |
+| أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ غَضَبِهِ وَعِقَابِهِ… | Abu Dawud, at-Tirmidhi · hasan (al-Albani) |
+| أُعِيذُكُمَا بِكَلِمَاتِ اللَّهِ التَّامَّةِ… (for al-Hasan and al-Husayn) | al-Bukhari |
+| بِسْمِ اللَّهِ (3) · أَعُوذُ بِاللَّهِ وَقُدْرَتِهِ مِنْ شَرِّ مَا أَجِدُ وَأُحَاذِرُ (7) | Muslim |
+| أَسْأَلُ اللَّهَ الْعَظِيمَ رَبَّ الْعَرْشِ الْعَظِيمِ أَنْ يَشْفِيَكَ (7 times) | Abu Dawud, at-Tirmidhi · sahih (al-Albani) |
+| لاَ بَأْسَ طَهُورٌ إِنْ شَاءَ اللَّهُ | al-Bukhari |
+
+Each recording plays once; the screen says when a dua is said 3 or 7 times. Two more Prophetic ruqyah duas, "Allahumma Rabban-nas, adhhibil-ba's…" (al-Bukhari, Muslim) and "Bismillahi arqik…" (Muslim), are not in the app yet because no open recording of them was found.
+
+The two older ruqyah mixes, **Ruqyah (short)** and **Ruqyah (ilaj)** (ayahs only), are still in **Mixes**; tap the pencil next to either to change its ayahs.
 
 ## How to make your own mix
 
@@ -90,6 +97,12 @@ Pick any surahs, ayahs or juz and play them in the order you want. Example: **As
 
 **Keep your mixes safe**: **Info** on the player gives you a backup code. Copy it somewhere safe, and paste it into Info on another phone to bring your mixes over.
 
+## How playback works
+
+- **No gaps.** While one ayah plays, the next ones (up to 30) are downloaded and joined into one continuous recording, so the move from one ayah to the next adds nothing to the reciter's own pause. Next and Prev inside that stretch are instant. The first ayah after you press play streams straight away while the rest downloads.
+- **Keeps playing with the screen locked.** iPhone closes a web page's audio when a sound file plays to its natural end, and nothing can restart it while the phone is locked. Tilawa never lets that happen: its one audio player is always set to loop, and the moment a recording comes round to its start, the next one goes in. It also tells iPhone that this is playback audio (not background sound), so it isn't silenced when the screen locks, and it puts previous / next on the lock screen.
+- **If a server blocks downloading ahead**, Tilawa learns that on the first try and streams each ayah from that server instead. It still switches at the loop point, so it keeps going with the screen locked, but each new ayah then has a short wait for the network.
+
 ## Put it online (GitHub Pages)
 
 Upload every file in this folder to a GitHub repository (or a folder of one), then **Settings → Pages → Deploy from a branch → main / root**. No build step.
@@ -103,6 +116,7 @@ Upload every file in this folder to a GitHub repository (or a folder of one), th
 | Arabic text | Khaled Hosny's [quran-data](https://github.com/khaledhosny/quran-data) (Tanzil base), via [quran-api](https://github.com/fawazahmed0/quran-api) | Verbatim; see the source |
 | Somali translation | Mahmud Muhammad Abduh, via [Tanzil](https://tanzil.net) and quran-api | Tanzil translation terms |
 | English translation | Sahih International, via Tanzil and quran-api | Tanzil translation terms |
+| Dua audio and text | Hisn al-Muslim (Sa'id ibn Wahf al-Qahtani), hisnmuslim.com recordings via the open [Adhkar-json](https://github.com/Alsarmad/Adhkar-json) collection, in `dua/` | Shared freely for da'wah; credit kept here |
 | Fonts | Amiri Quran, Chakra Petch, Share Tech Mono, Audiowide (in `fonts/`) | SIL Open Font License |
 
 `tools/build_data.py` rebuilds `meta.js` and `data/text/*.json` from quran-api's files. `tools/make_icons.py` draws the icons.
@@ -113,10 +127,10 @@ No accounts, no tracking, no ads. Mixes and settings stay in your own browser. A
 
 ## Tests
 
-- `node --test tests/engine.test.js`: the mix engine (orders, loop, basmala, juz, random ranges, shuffle bag, reciters, resume, audio sources, every text file).
-- `python3 tests/e2e.py http://127.0.0.1:8765 tone.mp3 shots/`: the whole app in headless Chromium, with the recitation servers simulated (serve the folder first, e.g. `python3 -m http.server 8765`).
+- `node --test tests/engine.test.js tests/mp3.test.js`: the mix engine (orders, loop, basmala, juz, random ranges, shuffle bag, reciters, duas, resume, live order changes, audio sources, every text file) and the MP3 joiner.
+- `python3 tests/e2e.py http://127.0.0.1:8765 shots/`: the whole app in headless Chromium with simulated recitation servers, in every case: servers that allow downloading ahead, only the CDN allowing it, none allowing it, and missing files. Serve the folder first, e.g. `python3 -m http.server 8765`.
 
 ## Known limits
 
-- iPhone: the page keeps playing with the screen locked as long as Safari or the home-screen app stays in the background; if iOS pauses it, press play on the lock screen.
+- The lock-screen behaviour follows how iPhone's Safari is documented to work; it can only be confirmed on a real iPhone. If iOS ever pauses it, press play on the lock screen.
 - Phones that only use their hardware volume buttons hide the volume slider.

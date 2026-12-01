@@ -199,3 +199,33 @@ test('order and loop can change while playing', () => {
   const e3 = new TL.Engine({ items: [{ k: 'r', s: 1, a: 1, b: 2 }] });
   assert.equal(all(e3).length, 2); e3.setLoop(true); assert.equal(key(e3.next()), '1:1');
 });
+
+test('dua items: one track each, same-site audio, and they survive cleanMix and resume', () => {
+  const { RUQYAH, DUAS } = require('../duas.js');
+  const m = TL.cleanMix(RUQYAH);
+  assert.equal(m.items.length, RUQYAH.items.length);
+  assert.ok(m.items.filter((it) => it.k === 'd').every((it) => DUAS[it.d]));
+  const eng = new TL.Engine({ items: [{ k: 'r', s: 112, a: 1, b: 2 }, { k: 'd', d: 86 }, { k: 'd', d: 148 }] });
+  const t = all(eng);
+  assert.deepEqual(t.map((x) => (x.d ? 'd' + x.d : key(x))), ['112:0', '112:1', '112:2', 'd86', 'd148']);
+  assert.ok(t[3].first && t[3].last);
+  assert.deepEqual(TL.sources(t[3]), ['dua/86.mp3']);
+  assert.equal(TL.itemLabel({ k: 'd', d: 86 }).startsWith('Dua: In the name of Allah'), true);
+  assert.equal(TL.cleanItem({ k: 'd', d: 9999 }), null);
+  const r = new TL.Engine({ items: [{ k: 'r', s: 112, a: 1, b: 2 }, { k: 'd', d: 86 }, { k: 'd', d: 148 }] });
+  assert.ok(r.restore({ plan: [0, 1, 2], pi: 2, cycle: 0 }, 0, 0, ''));
+  assert.equal(r.next().d, 86); assert.equal(r.next().d, 148);
+});
+
+test('itemSt marks the point just after an item started, and load() goes back to it', () => {
+  const eng = new TL.Engine({ items: [112, 113, 114].map((s) => ({ k: 's', s })), loop: true }, { basmala: false });
+  const first = eng.next(); const st = eng.itemSt;          // inside 112
+  take(eng, 10);                                             // now in 114
+  eng.load(st);                                              // as if 112 had just finished
+  assert.equal(key(eng.next()), '113:1');
+  eng.load(st); eng.playIdx = 0; eng.setOrder('rev');        // 112 playing, the rest of the round reversed
+  assert.equal(key(eng.next()), '114:1');
+  assert.equal(first.s, 112);
+  const st2 = eng.save(); st2.plan.push(99);                 // save() is a copy, not a live reference
+  assert.notEqual(eng.plan.length, st2.plan.length);
+});

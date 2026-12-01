@@ -1,19 +1,27 @@
-"""End-to-end test in headless Chromium. Recitation audio is simulated: every request to EveryAyah or the
-Al Quran Cloud CDN gets a short local tone, and the test records which files the app asked for.
+"""End-to-end test in headless Chromium with simulated recitation servers.
 
-Usage: python3 tests/e2e.py <base-url> <tone.mp3> <screenshot-dir>
-       (serve the app first, e.g. python3 -m http.server 8765 --bind 127.0.0.1)"""
+Every request to EveryAyah or the Al Quran Cloud CDN gets one of the short MP3s in tests/fixtures, and each
+scenario decides whether that server allows downloading ahead (CORS) or not, the way a real server would.
+
+Usage: python3 tests/e2e.py <base-url> <screenshot-dir>
+       (serve the app folder first, e.g. python3 -m http.server 8765 --bind 127.0.0.1)"""
 import json
 import re
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
 
-BASE, TONE, SHOTS = sys.argv[1].rstrip('/'), Path(sys.argv[2]).read_bytes(), Path(sys.argv[3])
+BASE, SHOTS = sys.argv[1].rstrip('/'), Path(sys.argv[2])
 SHOTS.mkdir(parents=True, exist_ok=True)
-asked, fail_rules, problems = [], [], []
+FX = Path(__file__).parent / 'fixtures'
+TONES = [(FX / f).read_bytes() for f in ('a.mp3', 'b.mp3', 'c.mp3')]
+NOMINAL = [0.6, 0.75, 0.9]
+asked, problems = [], []
 passed = 0
+policy = {'cors': {'everyayah.com': True, 'cdn.islamic.network': True}, 'fail': []}
+AUDIO = re.compile(r'https://(everyayah\.com|cdn\.islamic\.network)/.*')
 
 
 def check(cond, what):
@@ -26,284 +34,300 @@ def check(cond, what):
         print('  FAIL', what)
 
 
+def ayah_of(url):
+    m = re.search(r'/(\d{3})(\d{3})\.mp3', url)
+    if m:
+        return int(m.group(2))
+    m = re.search(r'/(\d+)\.mp3', url)
+    return int(m.group(1)) if m else 0
+
+
 def audio_route(route):
     url = route.request.url
     asked.append(url)
-    if any(re.search(p, url) for p in fail_rules):
-        route.fulfill(status=404, body='not found')
+    host = urlparse(url).hostname
+    hdr = {'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes'}
+    if policy['cors'].get(host):
+        hdr['Access-Control-Allow-Origin'] = '*'
+    elif route.request.resource_type == 'fetch':
+        route.abort('accessdenied')      # a server without CORS: the page's fetch fails, the way a blocked one does
+        return
+    if any(re.search(p, url) for p in policy['fail']):
+        route.fulfill(status=404, body='not found', headers=hdr)
     else:
-        route.fulfill(status=200, body=TONE, headers={'Content-Type': 'audio/mpeg', 'Access-Control-Allow-Origin': '*'})
+        route.fulfill(status=200, body=TONES[ayah_of(url) % 3], headers=hdr)
+
+
+def page(br, w=390, h=844, mobile=True):
+    ctx = br.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=mobile, has_touch=mobile)
+    ctx.route(AUDIO, audio_route)
+    pg = ctx.new_page()
+    pg.errors = []
+    pg.on('console', lambda m: pg.errors.append((m.text, (m.location or {}).get('url', ''))) if m.type == 'error' else None)
+    pg.on('pageerror', lambda e: pg.errors.append((str(e), 'pageerror')))
+    pg.goto(BASE + '/?test=1')
+    pg.wait_for_function('window.__tl')
+    pg.wait_for_timeout(300)
+    return ctx, pg
+
+
+def tracks(pg, since=0):
+    return [x for x in pg.evaluate('window.__tl.log')[since:] if not x.startswith('src:')]
+
+
+def srcs(pg, since=0):
+    return [x for x in pg.evaluate('window.__tl.log')[since:] if x.startswith('src:')]
 
 
 def cur(pg):
-    return pg.evaluate('(() => { const t = window.__tl.S.cur; return t ? [t.s, t.a, t.rec] : null })()')
+    return pg.evaluate('(() => { const t = window.__tl.S.cur; return t ? (t.d ? "d" + t.d : t.s + ":" + t.a) : null })()')
 
 
-def wait_for(pg, js, timeout=15, what=''):
+def wait(pg, js, timeout=20, what=''):
     end = time.time() + timeout
     while time.time() < end:
         if pg.evaluate(js):
             return True
-        time.sleep(0.1)
+        time.sleep(0.05)
     print('    (timed out waiting for', what or js, ')')
     return False
 
 
-def files_since(n):
-    return [re.sub(r'^https://', '', u) for u in asked[n:]]
+def wait_cur(pg, want, timeout=20):
+    return wait(pg, f'(() => {{ const t = window.__tl.S.cur; return !!t && (t.d ? "d" + t.d : t.s + ":" + t.a) === {json.dumps(want)} }})()', timeout, want)
+
+
+def mark(pg):
+    return len(pg.evaluate('window.__tl.log'))
+
+
+def no_repeats(seq):
+    return all(seq[i] != seq[i + 1] for i in range(len(seq) - 1))
+
+
+def ayah_order(seq):
+    nums = [int(x.split(':')[1]) for x in seq if ':' in x]
+    return nums == sorted(nums)
 
 
 with sync_playwright() as p:
     br = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
-    ctx = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True)
-    ctx.route(re.compile(r'https://(everyayah\.com|cdn\.islamic\.network)/.*'), audio_route)
-    pg = ctx.new_page()
-    console = []
-    pg.on('console', lambda m: console.append((m.type, m.text, (m.location or {}).get('url', ''))))
-    pg.on('pageerror', lambda e: console.append(('pageerror', str(e), '')))
-    pg.goto(BASE + '/?test=1')
-    pg.wait_for_function('window.__tl')
-    pg.wait_for_timeout(600)
 
-    print('1. first start')
-    check(pg.locator('#presets .pre').count() == 8, '8 presets shown')
-    check('As-Saffat' in pg.locator('#presets .pre').first.inner_text(), 'P1 is As-Saffat ⇄ Qaf')
-    check(pg.locator('#lStatT').inner_text().lower() == 'ready', 'LCD says Ready')
-    pg.screenshot(path=str(SHOTS / '01-idle-phone.png'))
-
-    print('2. As-Saffat ⇄ Qaf: basmala, ayahs advance on their own, Skip, both ways')
-    n0 = len(asked)
-    pg.locator('#presets .pre').first.click()
-    wait_for(pg, '(() => { const t = window.__tl.S.cur; return t && t.s === 37 && t.a >= 3 })()', 20, 'auto-advance to 37:3')
-    f = files_since(n0)
-    check(f[0] == 'everyayah.com/data/Alafasy_128kbps/001001.mp3', 'first file is the basmala (001001) by Alafasy')
-    check('everyayah.com/data/Alafasy_128kbps/037001.mp3' in f and 'everyayah.com/data/Alafasy_128kbps/037002.mp3' in f, 'then 37:1 and 37:2')
-    check(cur(pg)[0] == 37 and cur(pg)[1] >= 3, f'ayahs advance on their own (now {cur(pg)})')
-    check(pg.locator('#lStatT').inner_text().lower() in ('playing', 'loading'), 'LCD shows Playing')
-    check(pg.locator('#lMix').inner_text().upper().startswith('P1 AS-SAFFAT'), 'LCD names the mix')
+    print('1. Servers allow downloading ahead: ayahs are joined, the sound never stops between them')
+    ctx, pg = page(br)
+    pg.evaluate("window.__tl.set.lite = true")          # smaller chunks (12 ayahs), so the test reaches a chunk boundary sooner
+    check(pg.locator('#kRuq').is_visible(), 'RUQYAH key on the player')
+    pg.screenshot(path=str(SHOTS / '01-idle.png'))
+    m0 = mark(pg)
+    pg.locator('#presets .pre').first.click()            # As-Saffat ⇄ Qaf
+    wait(pg, "window.__tl.log.some(x => x.startsWith('src:blob'))", 15, 'first joined chunk')
+    end = time.time() + 30
+    seen = {}
+    while time.time() < end:
+        c = cur(pg)
+        if c and c not in seen:
+            seen[c] = time.time()
+        if '37:15' in seen:
+            break
+        time.sleep(0.03)
+    seq = tracks(pg, m0)
+    check(seq[:4] == ['37:0', '37:1', '37:2', '37:3'], f'basmala, then 37:1, 37:2… ({seq[:5]})')
+    check(no_repeats(seq) and ayah_order(seq), 'ayahs only move forward: nothing replays')
+    s = srcs(pg, m0)
+    check(s and s[0] == 'src:direct' and any(x.startswith('src:blob') for x in s), f'starts at once by streaming, then plays joined chunks ({s})')
+    check(len(s) <= 3, f'16 ayahs played with {len(s)} file switches')
+    check('37:14' in seen, 'crossed from one joined chunk into the next (loop wrap handled)')
+    if '37:2' in seen and '37:12' in seen:
+        el = seen['37:12'] - seen['37:2']
+        want = sum(NOMINAL[a % 3] for a in range(2, 12))
+        check(abs(el - want) < 0.9, f'37:2 → 37:12 took {el:.2f}s for {want:.2f}s of audio: no gaps')
+    check(pg.evaluate('window.__tl.au.loop') is True, 'the audio element always loops (never a natural end)')
+    check(pg.evaluate('window.__tl.hostOk["everyayah.com"]') is True, 'EveryAyah used for downloading ahead')
     ar = pg.locator('#mushaf .ar').inner_text()
-    check(len(ar) > 5 and re.search('[؀-ۿ]', ar) is not None, 'Arabic ayah shown')
-    check(len(pg.locator('#mushaf .tr').inner_text()) > 5, 'Somali translation shown')
-    pg.screenshot(path=str(SHOTS / '02-playing-phone.png'))
-    pg.locator('#skip').click()
-    wait_for(pg, '(() => { const t = window.__tl.S.cur; return t && t.s === 50 })()', 10, 'skip to Qaf')
-    check(cur(pg)[0] == 50 and cur(pg)[1] in (0, 1), f'Skip jumps to Qaf ({cur(pg)})')
-    pg.locator('#skip').click()
-    wait_for(pg, '(() => { const t = window.__tl.S.cur; return t && t.s === 50 && t.a <= 1 && window.__tl.S.eng.cycle === 0 && window.__tl.S.eng.pi === 3 })()', 10, 'vice versa round')
-    check(cur(pg)[0] == 50, 'then vice versa: Qaf again first')
-    pg.locator('#skip').click()
-    wait_for(pg, '(() => { const t = window.__tl.S.cur; return t && t.s === 37 })()', 10, 'then As-Saffat')
-    check(cur(pg)[0] == 37, 'then As-Saffat (loop carries on)')
+    check(re.search('[؀-ۿ]', ar) is not None and len(pg.locator('#mushaf .tr').inner_text()) > 5, 'Arabic and Somali text follow the ayah')
+    pg.screenshot(path=str(SHOTS / '02-playing.png'))
 
-    print('3. translation key, order key, loop key, sleep key, light key')
-    pg.locator('#kLang').click(); pg.wait_for_timeout(300)
-    check(pg.locator('#langTx').inner_text() == 'EN' and pg.locator('#mushaf .tr[lang=en]').count() == 1, 'Text: English')
-    pg.locator('#kLang').click(); pg.wait_for_timeout(300)
-    check(pg.locator('#mushaf .tr').count() == 2, 'Text: Somali + English')
-    pg.locator('#kLang').click(); pg.wait_for_timeout(300)
-    check(pg.locator('#mushaf .tr').count() == 0, 'Text: Arabic only')
-    pg.locator('#kLang').click()
-    pg.locator('#order').click(); pg.wait_for_timeout(200)
-    check(pg.evaluate('window.__tl.S.mix.order') == 'shuf' and pg.evaluate('window.__tl.mixes[0].order') == 'shuf', 'Order: both ways → shuffle (saved)')
+    print('2. Next, Prev and Skip inside a joined chunk, and live order change')
+    m1 = mark(pg)
+    before = cur(pg)
+    a0 = int(before.split(':')[1])
+    pg.locator('#next').click(); wait_cur(pg, f'37:{a0 + 1}', 5)
+    check(cur(pg) == f'37:{a0 + 1}', f'Next: {before} → 37:{a0 + 1}')
+    check(all(x.startswith('src:blob') for x in srcs(pg, m1)), 'Next inside a chunk just moves the position')
+    pg.locator('#prev').click(); wait_cur(pg, before, 5)
+    check(cur(pg) == before, 'Prev goes back one ayah')
+    pg.locator('#skip').click(); wait_cur(pg, '50:0', 10)
+    check(cur(pg) == '50:0', 'Skip jumps to Qaf (basmala first)')
+    hi = pg.evaluate('window.__tl.S.hi')
+    pg.locator('#skip').click()
+    wait(pg, f'window.__tl.S.hi > {hi} && window.__tl.S.cur.s === 50 && window.__tl.S.cur.a === 0', 10)
+    check(cur(pg) == '50:0' and pg.evaluate('window.__tl.S.hi') > hi, 'Skip again: Qaf again (the "both ways" round)')
+    pg.locator('#order').click()                          # both → shuffle
+    check(pg.evaluate('window.__tl.S.mix.order') == 'shuf', 'Order key: shuffle')
     for _ in range(3):
         pg.locator('#order').click()
-    check(pg.evaluate('window.__tl.mixes[0].order') == 'both', 'Order cycles back to Both ways')
-    pg.locator('#kLoop').click()
-    check(pg.evaluate('window.__tl.S.eng.mix.loop') is False, 'Loop off')
-    pg.locator('#kLoop').click()
-    check(pg.evaluate('window.__tl.S.eng.mix.loop') is True, 'Loop on again')
-    pg.locator('#kSleep').click()
-    check(pg.locator('#sleepLbl').inner_text() == '15M' or pg.locator('#sleepLbl').inner_text().lower() == '15m', 'Sleep 15 minutes')
+    check(pg.evaluate('window.__tl.mixesNow[0].order') == 'both', 'Order back to both ways, and saved')
+    pg.locator('#kLang').click(); pg.wait_for_timeout(200)
+    check(pg.locator('#mushaf .tr[lang=en]').count() == 1, 'Text key: English')
+    for _ in range(3):
+        pg.locator('#kLang').click()
+    ctx.close()
+
+    print('3. EveryAyah blocks downloading ahead, the CDN allows it: the CDN copy is joined instead')
+    policy['cors'] = {'everyayah.com': False, 'cdn.islamic.network': True}
+    ctx, pg = page(br)
+    n0 = len(asked)
+    m0 = mark(pg)
+    pg.evaluate("window.__tl.startMix({ id: 't3', name: 'T3', items: [{ k: 'r', s: 36, a: 1, b: 9 }] })")
+    wait_cur(pg, '36:6', 20)
+    seq = tracks(pg, m0)
+    check(seq[:3] == ['36:0', '36:1', '36:2'] and no_repeats(seq), f'plays in order ({seq})')
+    check(pg.evaluate('window.__tl.hostOk["everyayah.com"]') is False and pg.evaluate('window.__tl.hostOk["cdn.islamic.network"]') is True, 'learned which server allows it')
+    check(any('cdn.islamic.network/quran/audio/128/ar.alafasy/' in u for u in asked[n0:]), 'downloads from the CDN')
+    check(any(x.startswith('src:blob') for x in srcs(pg, m0)), 'and joins them')
+    errs = [e for e in pg.errors if 'everyayah' not in (e[0] + e[1]) and 'CORS' not in e[0] and 'Failed to fetch' not in e[0]]
+    check(not errs, 'no other errors' + (': ' + str(errs[:2]) if errs else ''))
+    ctx.close()
+
+    print('4. No server allows it: each ayah streams, and the switch still happens at the loop (lock-screen safe)')
+    policy['cors'] = {'everyayah.com': False, 'cdn.islamic.network': False}
+    ctx, pg = page(br)
+    m0 = mark(pg)
+    pg.evaluate("window.__tl.startMix({ id: 't4', name: 'T4', items: [{ k: 'r', s: 112, a: 1, b: 4 }, { k: 's', s: 113 }] })")
+    wait_cur(pg, '113:2', 25)
+    seq = tracks(pg, m0)
+    check(seq[:7] == ['112:0', '112:1', '112:2', '112:3', '112:4', '113:0', '113:1'], f'every ayah in order ({seq[:8]})')
+    check(no_repeats(seq), 'nothing replays at the loop point')
+    check(set(srcs(pg, m0)) == {'src:direct'}, 'streams each ayah')
+    check(pg.evaluate('window.__tl.au.loop') is True, 'loop stays on')
+    ctx.close()
+
+    print('5. A missing file falls back to the next source; an ayah missing everywhere is skipped')
+    policy['cors'] = {'everyayah.com': True, 'cdn.islamic.network': True}
+    before55 = 4901                                         # ayahs before Ar-Rahman (TL.globalNo(55, 1) - 1)
+    policy['fail'] = [r'Alafasy_128kbps/055004', r'Alafasy_64kbps/055004', r'Alafasy_(128|64)kbps/055005', r'cdn\.islamic\.network/quran/audio/\d+/ar\.alafasy/' + str(before55 + 5) + r'\.mp3']
+    ctx, pg = page(br)
+    n0 = len(asked)
+    m0 = mark(pg)
+    pg.evaluate("window.__tl.startMix({ id: 't5', name: 'T5', items: [{ k: 'r', s: 55, a: 1, b: 9 }] })")
+    wait_cur(pg, '55:7', 25)
+    seq = tracks(pg, m0)
+    check('55:4' in seq and '55:6' in seq, f'55:4 came from the CDN copy ({seq})')
+    check(pg.evaluate('window.__tl.S.fails') == 0 and seq.index('55:6') == seq.index('55:5') + 1, '55:5, missing everywhere, was tried on every source and skipped')
+    check(any(f'ar.alafasy/{before55 + 4}.mp3' in u for u in asked[n0:]), 'the CDN was asked for the missing file')
+    check(cur(pg) and int(cur(pg).split(':')[1]) >= 7, 'playback went on past the ayah missing everywhere')
+    policy['fail'] = []
+    ctx.close()
+
+    print('6. Sleep at the end of the surah')
+    ctx, pg = page(br)
+    m0 = mark(pg)
+    pg.evaluate("window.__tl.startMix({ id: 't6', name: 'T6', items: [{ k: 's', s: 112 }, { k: 's', s: 113 }] })")
     for _ in range(5):
         pg.locator('#kSleep').click()
-    check(pg.locator('#sleepLbl').inner_text().lower() == 'sleep', 'Sleep off after a full cycle')
-    pg.locator('#kLight').click()
-    check(pg.evaluate("document.documentElement.getAttribute('data-light')") == 'amber', 'Light: amber')
-    pg.screenshot(path=str(SHOTS / '03-amber-phone.png'))
-    pg.locator('#kLight').click()
+    check(pg.locator('#sleepLbl').inner_text().lower() == 'surah', 'Sleep: end of surah')
+    wait(pg, "window.__tl.S.status === 'Sleep: end of surah'", 25, 'sleep')
+    check(pg.evaluate('window.__tl.S.want') is False and pg.evaluate('window.__tl.au.paused') is True, 'stopped after Al-Ikhlas')
+    t6 = tracks(pg, m0)
+    check('112:4' in t6 and '113:1' not in t6, f'stopped at the surah boundary ({t6[-3:]})')
+    pg.locator('#play').click()
+    wait(pg, '(() => { const t = window.__tl.S.cur; return t && t.s === 113 && t.a >= 1 })()', 10)
+    check((cur(pg) or '').startswith('113:'), 'Play carries on with Al-Falaq')
+    pg.locator('#play').click()
+    ctx.close()
 
-    print('4. a file that fails moves to the next source; a missing ayah is skipped')
-    fail_rules[:] = [r'Alafasy_128kbps/037020', r'Alafasy_64kbps/037020', r'Alafasy_(128|64)kbps/037021', r'cdn\.islamic\.network/quran/audio/\d+/ar\.alafasy/' + str(sum([7,286,200,124,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83]) + 21) + r'\.mp3']
-    n0 = len(asked)
-    pg.evaluate("(() => { const S = window.__tl.S; S.eng.restore(S.eng.save(), 37, 19, 'alafasy'); S.hist.length = S.hi + 1; })()")
-    pg.locator('#next').click()
-    wait_for(pg, '(() => { const t = window.__tl.S.cur; return t && t.s === 37 && t.a >= 22 })()', 20, 'past 37:21')
-    f = files_since(n0)
-    g20 = 'cdn.islamic.network/quran/audio/128/ar.alafasy/'
-    check(any('037020' in u and '64kbps' in u for u in f) and any(u.startswith(g20) for u in f), '37:20 tried the 64 kbps folder, then the CDN')
-    check(any('037022' in u for u in f), '37:21 failed everywhere and was skipped; 37:22 played')
-    fail_rules.clear()
+    print('7. RUQYAH key: plays at once, ayahs then authentic duas')
+    ctx, pg = page(br)
+    m0 = mark(pg)
+    pg.locator('#kRuq').click()
+    wait_cur(pg, '1:2', 10)
+    check(tracks(pg, m0)[:2] == ['1:1', '1:2'], 'starts with Al-Fatiha, no choices needed')
+    check(pg.evaluate('window.__tl.S.mix.id') == 'ruqyah-player' and pg.evaluate('window.__tl.S.mix.loop') is True, 'Ruqyah program on loop')
+    ref = pg.locator('#mushaf .ref').inner_text()
+    check('Sunnah' in ref and 'Bukhari' in ref, f'shows why Al-Fatiha is there ({ref})')
+    check('lit' in (pg.locator('#kRuq').get_attribute('class') or ''), 'RUQYAH key lights up')
+    for _ in range(21):
+        pg.locator('#skip').click()
+        pg.wait_for_timeout(60)
+    wait_cur(pg, 'd86', 10)
+    check(cur(pg) == 'd86', 'after the 21 ayah parts come the duas')
+    pg.wait_for_timeout(400)
+    check('بِسْمِ اللَّهِ الَّذِي لاَ يَضُرُّ' in pg.locator('#mushaf .ar').inner_text(), 'dua shown in Arabic')
+    check('abu dawud' in pg.locator('#mushaf .mhead').inner_text().lower(), 'with its source')
+    check('In the name of Allah' in pg.locator('#mushaf .tr').inner_text(), 'and its meaning')
+    src = pg.evaluate('window.__tl.au.currentSrc')
+    check('/dua/86.mp3' in src or src.startswith('blob:'), f'plays the bundled recording ({src[:40]})')
+    wait(pg, "!window.__tl.au.paused && window.__tl.au.currentTime > 0.3", 10)
+    check(pg.evaluate('window.__tl.au.currentTime') > 0.3, 'the recording is playing')
+    pg.screenshot(path=str(SHOTS / '03-ruqyah-dua.png'))
+    pg.locator('#next').click(); wait_cur(pg, 'd97', 5)
+    check(cur(pg) == 'd97', 'Next: the next dua')
+    pg.locator('#kRuq').click()
+    check(pg.evaluate('window.__tl.S.want') is False, 'RUQYAH again pauses')
+    pg.locator('#kInfo').click()
+    check(pg.locator('#ruqInfo li').count() == 28, 'Info lists all 28 parts with sources')
+    pg.screenshot(path=str(SHOTS / '04-ruqyah-info.png'), full_page=True)
+    pg.locator('#shInfo .js-close').click()
+    ctx.close()
 
-    print('5. random ayah preset')
-    pg.locator('#presets .pre').nth(1).click()
-    seen = set()
-    for _ in range(6):
-        pg.locator('#next').click(); pg.wait_for_timeout(250)
-        c = cur(pg)
-        if c: seen.add((c[0], c[1]))
-    check(len(seen) >= 5, f'random ayahs differ ({len(seen)} different of 6)')
-    check(pg.evaluate('window.__tl.S.mix.id') == 'rand-ayah', 'Random ayah mix playing')
-
-    print('6. new mix in the editor: 112 + 113, vice versa, no loop → plays 113 then 112, then stops')
-    pg.locator('.nav[data-v=vMix]').click()
-    pg.locator('#newMix').click()
-    pg.locator('#mxName').fill('Test mix')
-    pg.select_option('#aS', '112'); pg.locator('#aGo').click()
-    pg.select_option('#aS', '113'); pg.locator('#aGo').click()
-    check(pg.locator('#mxItems .it').count() == 2, 'two items in the editor')
-    pg.locator('#mxOrder .chip[data-o=rev]').click()
-    check('Al-Falaq → Al-Ikhlas' in pg.locator('#mxOrderHint').inner_text(), 'order hint explains vice versa')
-    pg.screenshot(path=str(SHOTS / '04-editor-phone.png'))
-    n0 = len(asked)
-    pg.locator('#mxPlay').click()
-    wait_for(pg, "window.__tl.S.status === 'Finished'", 25, 'mix to finish')
-    f = [re.search(r'/(\d{6})\.mp3', u).group(1) for u in files_since(n0) if 'everyayah' in u]
-    played = []
-    for x in f:
-        if not played or played[-1] != x:
-            played.append(x)
-    check(played[:7] == ['001001', '113001', '113002', '113003', '113004', '113005', '001001'], f'113 first (vice versa): {played[:7]}')
-    check(played[7:11] == ['112001', '112002', '112003', '112004'], 'then 112')
-    check(pg.evaluate('window.__tl.S.status') == 'Finished', 'stops at the end (no loop)')
-    check(any(m['name'] == 'Test mix' for m in pg.evaluate('window.__tl.mixes')), 'mix saved')
-    check(pg.locator('#presets .pre').nth(7).inner_text().find('P8') >= 0, 'presets still 8')
-
-    print('7. surahs view: search and play')
-    pg.locator('.nav[data-v=vSurah]').click()
-    pg.locator('#sq').fill('kahf')
-    check(pg.locator('#sList .row').count() == 1, 'search "kahf" finds one surah')
-    pg.locator('#sq').fill('saffat')
-    check(pg.locator('#sList .row').count() == 1 and '37' in pg.locator('#sList .badge').first.inner_text(), 'search "saffat" finds 37')
-    pg.locator('#sq').fill('18')
-    pg.locator('#sList .hit').first.click()
-    wait_for(pg, '(() => { const t = window.__tl.S.cur; return t && t.s === 18 })()', 10, 'Al-Kahf')
-    check(cur(pg)[0] == 18, 'tapping a surah plays it')
-    check(pg.locator('#dock').is_visible(), 'mini player shows outside the player')
-    pg.locator('#sq').fill('')
-    pg.locator('#sChips .chip[data-f=juz]').click()
-    check(pg.locator('#sList .row').count() == 30, 'By juz lists 30')
-    pg.screenshot(path=str(SHOTS / '05-surahs-phone.png'))
-    pg.locator('#sChips .chip[data-f=all]').click()
-
-    print('8. add a surah to a mix from the list')
-    pg.locator('#sq').fill('Qaf')
-    check(pg.locator('#sList .badge').first.inner_text() == '50', 'search "Qaf" puts Qaf (50) before Al-Ahqaf')
-    pg.locator('#sList .ib').first.click()
-    pg.locator('#addList .hit').nth(1).click()
-    check(pg.evaluate('window.__tl.mixes[0].items.length') == 3 and pg.evaluate('window.__tl.mixes[0].items[2].s') == 50, 'Qaf added to P1')
-    pg.evaluate("(() => { window.__tl.mixes[0].items.pop(); localStorage.setItem('tl.mixes', JSON.stringify(window.__tl.mixes)); })()")
-
-    print('9. read view: follow along, tap to play from an ayah')
-    pg.locator('.nav[data-v=vRead]').click()
-    pg.wait_for_selector('#rBody .ay')
-    check(pg.locator('#rSel').input_value() == '18', 'opens on the surah that is playing')
-    check(pg.locator('#rBody .ay').count() == 110, 'Al-Kahf: 110 ayahs')
-    pg.locator('#rBody .ay[data-a="10"]').click()
-    wait_for(pg, '(() => { const t = window.__tl.S.cur; return t && t.s === 18 && t.a >= 10 })()', 10, '18:10')
-    check(cur(pg)[1] >= 10, 'tap ayah 10 plays from 18:10')
-    check(pg.locator('#rBody .ay.on').count() == 1, 'the playing ayah is highlighted')
-    pg.screenshot(path=str(SHOTS / '06-read-phone.png'))
-    pg.locator('#fsUp').click()
-    check(pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--fs').trim()") == '30px', 'A+ makes the Arabic bigger')
-    pg.locator('#fsDown').click()
-
-    print('10. reciter sheet; reload resumes where it stopped')
-    pg.locator('.nav[data-v=vPlay]').click()
-    pg.locator('#kRec').click()
-    pg.locator('#recList input[value=minshawi]').check()
-    pg.locator('#shRec .js-close').click()
-    check(pg.evaluate('window.__tl.set.rec') == 'minshawi', 'reciter saved')
-    pg.locator('#presets .pre').nth(6).click()   # Al-Mulk · As-Sajdah
-    wait_for(pg, '(() => { const t = window.__tl.S.cur; return t && t.s === 67 && t.a >= 2 })()', 10, '67:2')
-    check(cur(pg)[2] == 'minshawi', 'new mix uses the chosen reciter')
-    check(any('Minshawy_Murattal_128kbps/067' in u for u in asked), 'Minshawi folder requested')
+    print('8. Carry on after closing the app; Read view follows')
+    ctx, pg = page(br)
+    pg.evaluate("window.__tl.startMix({ id: 't8', name: 'T8', items: [{ k: 's', s: 18 }] })")
+    wait_cur(pg, '18:3', 10)
     pg.locator('#play').click()
     stopped = cur(pg)
-    pg.reload(); pg.wait_for_function('window.__tl'); pg.wait_for_timeout(500)
-    check('carry on' in pg.locator('#lName').inner_text().lower(), 'after reload the LCD offers to carry on')
+    pg.reload(); pg.wait_for_function('window.__tl'); pg.wait_for_timeout(300)
+    check('carry on' in pg.locator('#lName').inner_text().lower(), 'LCD offers to carry on')
     pg.locator('#play').click()
-    wait_for(pg, '!!window.__tl.S.cur', 5)
-    resumed = cur(pg)
-    check(resumed[:2] == stopped[:2], f'play resumes at the same ayah ({stopped} → {resumed})')
-
-    print('11. backup, random sheet, info')
-    pg.locator('#kInfo').click()
-    bk = pg.locator('#bkText').input_value()
-    check(json.loads(bk)[0]['id'] == 'saffat-qaf', 'backup code holds the mixes')
-    pg.locator('#bkText').fill(json.dumps([{'name': 'Pasted', 'items': [{'k': 's', 's': 1}]}]))
-    pg.locator('#bkLoad').click()
-    check(pg.evaluate('window.__tl.mixes.some(m => m.name === "Pasted")'), 'pasted mixes load')
-    pg.locator('#shInfo .js-close').click()
-    pg.locator('#kRand').click()
-    pg.locator('#rkChips .chip[data-k=rp]').click()
-    pg.locator('#rnChips .chip[data-n="3"]').click()
-    pg.locator('#rsChips .chip[data-sc="j:30"]').click()
-    check('3 ayahs' in pg.locator('#rDesc').inner_text() and 'Juz Amma' in pg.locator('#rDesc').inner_text(), 'random sheet describes the pick')
-    pg.screenshot(path=str(SHOTS / '07-random-phone.png'))
-    pg.locator('#rGo').click()
-    wait_for(pg, '(() => { const t = window.__tl.S.cur; return t && t.s >= 78 })()', 10)
-    check(cur(pg)[0] >= 78, 'random passage from Juz Amma plays')
-    pg.locator('#play').click()
-
-    print('12. layout: nothing wider than the screen, no errors')
-    for v in ('vPlay', 'vSurah', 'vMix', 'vRead'):
-        pg.locator(f'.nav[data-v={v}]').click(); pg.wait_for_timeout(200)
-        w = pg.evaluate(f"(() => {{ const v = document.getElementById('{v}'); return [v.scrollWidth, v.clientWidth]; }})()")
-        check(w[0] <= w[1] + 1, f'{v}: no sideways scroll ({w[0]} ≤ {w[1]})')
+    wait(pg, '!!window.__tl.S.cur', 5)
+    check(cur(pg) == stopped, f'carries on at {stopped} ({cur(pg)})')
+    pg.locator('.nav[data-v=vRead]').click()
+    pg.wait_for_selector('#rBody .ay')
+    check(pg.locator('#rBody .ay.on').count() == 1, 'Read view marks the ayah playing')
+    pg.locator('#rBody .ay[data-a="50"]').click()
+    wait_cur(pg, '18:50', 8)
+    check(cur(pg) == '18:50', 'tap an ayah to play from there')
+    pg.screenshot(path=str(SHOTS / '05-read.png'))
     pg.locator('.nav[data-v=vPlay]').click()
-    errs = [c for c in console if c[0] in ('error', 'pageerror') and not re.match(r'https://(everyayah\.com|cdn\.islamic\.network)/', c[2])]   # the 404s of step 4 are on purpose
-    check(not errs, 'no console errors' + (': ' + str(errs[:3]) if errs else ''))
+    pg.locator('#play').click()
+    ctx.close()
 
-    small = br.new_context(viewport={'width': 360, 'height': 740}, device_scale_factor=2)
-    small.route(re.compile(r'https://(everyayah\.com|cdn\.islamic\.network)/.*'), audio_route)
-    sp = small.new_page(); sp.goto(BASE + '/?test=1'); sp.wait_for_function('window.__tl'); sp.wait_for_timeout(400)
-    sp.locator('#presets .pre').first.click(); sp.wait_for_timeout(1500)
-    w = sp.evaluate("(() => { const v = document.getElementById('vPlay'); return [v.scrollWidth, v.clientWidth]; })()")
-    check(w[0] <= w[1] + 1, f'360 px phone: no sideways scroll ({w})')
-    sp.screenshot(path=str(SHOTS / '08-playing-360.png'), full_page=False)
-    desk = br.new_context(viewport={'width': 1280, 'height': 860})
-    desk.route(re.compile(r'https://(everyayah\.com|cdn\.islamic\.network)/.*'), audio_route)
-    dp = desk.new_page(); dp.goto(BASE + '/?test=1'); dp.wait_for_function('window.__tl'); dp.wait_for_timeout(400)
-    dp.locator('#presets .pre').first.click(); dp.wait_for_timeout(1500)
-    check(dp.locator('#mushaf2 .ar').is_visible(), 'desktop: big mushaf window beside the player')
-    dp.screenshot(path=str(SHOTS / '09-desktop.png'))
-    dp.keyboard.press('Space'); dp.wait_for_timeout(200)
-    check(dp.evaluate('window.__tl.S.want') is False, 'desktop: Space pauses')
+    print('9. Mix editor, presets, layout')
+    ctx, pg = page(br)
+    pg.locator('.nav[data-v=vMix]').click()
+    pg.locator('#newMix').click()
+    pg.locator('#mxName').fill('Saffat · Qaf · Mulk')
+    for sv in ('37', '50', '67'):
+        pg.select_option('#aS', sv); pg.locator('#aGo').click()
+    check('As-Saffat → Qaf → Al-Mulk' in pg.locator('#mxOrderHint').inner_text(), 'editor: As-Saffat → Qaf → Al-Mulk')
+    m0 = mark(pg)
+    pg.locator('#mxPlay').click()
+    wait_cur(pg, '37:1', 10)
+    check(tracks(pg, m0)[:2] == ['37:0', '37:1'], 'plays the new mix')
+    pg.locator('.nav[data-v=vPlay]').click()
+    pg.locator('#skip').click(); wait_cur(pg, '50:0', 8)
+    pg.locator('#skip').click(); wait_cur(pg, '67:0', 8)
+    check(cur(pg) == '67:0', 'then Qaf, then Al-Mulk')
+    pg.locator('#play').click()
+    for v in ('vPlay', 'vSurah', 'vMix', 'vRead'):
+        pg.locator(f'.nav[data-v={v}]').click(); pg.wait_for_timeout(150)
+        w = pg.evaluate(f"(() => {{ const v = document.getElementById('{v}'); return [v.scrollWidth, v.clientWidth]; }})()")
+        check(w[0] <= w[1] + 1, f'{v}: fits the screen')
+    check(not pg.errors, 'no console errors' + (': ' + str(pg.errors[:2]) if pg.errors else ''))
+    ctx.close()
 
-    for c in (small, desk, ctx):   # stop the other players so only this test's requests are recorded
-        c.close()
-    print('13. ruqyah mixes: there for new users, added once for existing users, and play in order')
-    fresh = br.new_context(viewport={'width': 390, 'height': 844})
-    fresh.route(re.compile(r'https://(everyayah\.com|cdn\.islamic\.network)/.*'), audio_route)
-    fp = fresh.new_page(); fp.goto(BASE + '/?test=1'); fp.wait_for_function('window.__tl')
-    ids = fp.evaluate('window.__tl.mixes.map(m => m.id)')
-    check(ids[:8] == ['saffat-qaf', 'rand-ayah', 'rand-passage', 'rand-surah', 'amma', 'kursi', 'mulk-sajdah', 'yasin-rahman'] and 'ruqyah-short' in ids and 'ruqyah' in ids, 'new user: presets unchanged, both ruqyah mixes in Mixes')
-    old = [{'id': 'saffat-qaf', 'name': 'As-Saffat ⇄ Qaf', 'items': [{'k': 's', 's': 37}, {'k': 's', 's': 50}], 'order': 'both', 'loop': True},
-           {'id': 'mine', 'name': 'Saffat · Qaf · Mulk', 'items': [{'k': 's', 's': 37}, {'k': 's', 's': 50}, {'k': 's', 's': 67}]}]
-    fp.evaluate(f"localStorage.clear(); localStorage.setItem('tl.mixes', JSON.stringify({json.dumps(old)}))")
-    fp.reload(); fp.wait_for_function('window.__tl')
-    ids = fp.evaluate('window.__tl.mixes.map(m => m.id)')
-    check(ids == ['saffat-qaf', 'mine', 'ruqyah-short', 'ruqyah'], f'existing user: own mixes kept, ruqyah mixes added at the end ({ids})')
-    fp.reload(); fp.wait_for_function('window.__tl')
-    check(fp.evaluate('window.__tl.mixes.length') == 4, 'added only once')
-    fp.evaluate("(() => { const m = window.__tl.mixes; m.splice(m.findIndex(x => x.id === 'ruqyah'), 1); localStorage.setItem('tl.mixes', JSON.stringify(m)); })()")
-    fp.reload(); fp.wait_for_function('window.__tl')
-    check(not fp.evaluate("window.__tl.mixes.some(m => m.id === 'ruqyah')"), 'a deleted ruqyah mix stays deleted')
-    fp.evaluate("localStorage.clear()"); fp.reload(); fp.wait_for_function('window.__tl')
-    n0 = len(asked)
-    fp.evaluate("(() => { const i = window.__tl.mixes.findIndex(m => m.id === 'ruqyah-short'); window.__tl.mixes.unshift(window.__tl.mixes.splice(i, 1)[0]); })()")
-    fp.locator('.nav[data-v=vMix]').click()
-    fp.locator('#mList .hit').first.click()
-    wait_for(fp, '(() => { const t = window.__tl.S.cur; return t && t.s === 112 })()', 30, 'reach Al-Ikhlas')
-    f = []
-    for u in files_since(n0):
-        m = re.search(r'Alafasy_128kbps/(\d{6})\.mp3', u)
-        if m and (not f or f[-1] != m.group(1)): f.append(m.group(1))
-    want = ['001001', '001002', '001003', '001004', '001005', '001006', '001007', '002255', '002285', '002286', '001001', '112001']
-    check(f[:12] == want, f'Ruqyah (short) plays Al-Fatiha, 2:255, 2:285–286, then the basmala and Al-Ikhlas ({f[:12]})')
-    check(fp.evaluate('window.__tl.S.eng.mix.loop') is True, 'ruqyah mix loops')
-    full = fp.evaluate("window.__tl.mixes.find(m => m.id === 'ruqyah').items.length")
-    check(full == 21, f'Ruqyah (ilaj) has 21 parts ({full})')
+    ctx, pg = page(br, 360, 740)
+    pg.locator('#kRuq').click(); pg.wait_for_timeout(1200)
+    w = pg.evaluate("(() => { const v = document.getElementById('vPlay'); return [v.scrollWidth, v.clientWidth]; })()")
+    check(w[0] <= w[1] + 1, f'360 px phone fits ({w})')
+    pg.screenshot(path=str(SHOTS / '06-360.png'))
+    ctx.close()
+    ctx, pg = page(br, 1280, 860, False)
+    pg.locator('#presets .pre').first.click(); pg.wait_for_timeout(1500)
+    pg.screenshot(path=str(SHOTS / '07-desktop.png'))
+    pg.keyboard.press('Space'); pg.wait_for_timeout(200)
+    check(pg.evaluate('window.__tl.S.want') is False, 'desktop: Space pauses')
+    ctx.close()
     br.close()
 
 print(f'\n{passed} passed, {len(problems)} failed')

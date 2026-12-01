@@ -56,123 +56,292 @@ const saveMixes = () => LS.set('mixes', mixes);
 }
 const newId = () => 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
 
-/* ---------- player state ---------- */
-const au = $('#au'), pre = new Audio();
-pre.preload = 'auto'; pre.muted = true;
-const S = { mix: null, eng: null, hist: [], hi: -1, cur: null, preview: null, urls: [], src: 0, want: false, ended: false, err: false, fails: 0, switching: false, status: 'Ready', sleep: 0, sleepAt: 0 };
+/* ---------- player ----------
+   One <audio> element plays everything, always with loop on, so a file never reaches a natural end:
+   on iPhone a natural end closes the page's audio session, and with the screen locked nothing can
+   start again. When the file loops back to its start, the next one goes in at once.
+   Upcoming ayahs are downloaded ahead and joined into one continuous MP3 (a "chunk"), so inside a chunk
+   there is no gap at all, and Next / Prev only move the play position. Where a server doesn't allow
+   downloading ahead, that ayah streams straight from its address instead (a "direct" chunk). */
+const au = $('#au');
+au.loop = true;
+const TEST = /[?&]test=1\b/.test(location.search), LOG = [];   // the automated tests read LOG
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const S = { mix: null, eng: null, hist: [], hi: -1, cur: null, preview: null, want: false, ended: false, err: false, fails: 0,
+  status: 'Ready', sleep: 0, sleepAt: 0, ch: null, next: null, lastT: 0, selfSeekAt: 0, swapping: false, seekTo: 0, resumeIdx: null };
 let wd = 0;
 const last = LS.get('last', null);
-if (last && last.mix && SURAH[last.s - 1]) S.preview = { s: last.s, a: clamp(last.a | 0, 0, COUNT[last.s - 1]), rec: REC[last.rec] ? last.rec : set.rec, name: String(last.mix.name || '') };
-
-const engOpts = () => ({ basmala: set.basm, rec: () => set.rec });
-function startMix(mix, resume) {
-  mix = cleanMix(mix);
-  if (!mix || !mix.items.length) { toast('This mix is empty'); return; }
-  S.mix = mix; S.eng = new Engine(mix, engOpts()); S.hist = []; S.hi = -1; S.ended = false; S.err = false; S.fails = 0; S.preview = null;
-  if (resume) S.eng.restore(resume.st, resume.s, resume.a, resume.rec);
-  S.want = true; nudge(false);
-  forward();
-  renderPresets(); if (curView === 'vMix') renderMixes();
+if (last && last.mix) {
+  if (last.d && DUAS[last.d]) S.preview = { d: last.d, s: 0, a: 0, rec: '', item: 0, name: String(last.mix.name || '') };
+  else if (SURAH[last.s - 1]) S.preview = { s: last.s, a: clamp(last.a | 0, 0, COUNT[last.s - 1]), rec: REC[last.rec] ? last.rec : set.rec, name: String(last.mix.name || '') };
 }
-function resumeLast() {
-  if (!last || !last.mix) return false;
-  const m = cleanMix(last.mix);
-  if (!m || !m.items.length) return false;
-  const saved = mixes.find((x) => x.id === m.id);
-  startMix(saved || m, { st: last.st, s: last.s, a: last.a, rec: last.rec });
+function audioSession() {                // tell iOS this is real playback, so it isn't silenced when the screen locks
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {}
+}
+
+/* the play list: tracks the engine has handed out, oldest first; S.hi is the one playing */
+function materialize(i) {
+  while (S.hist.length <= i) {
+    const t = S.eng && S.eng.next();
+    if (!t) return false;
+    t.st = S.eng.itemSt;
+    S.hist.push(t);
+  }
   return true;
 }
-function forward() {
-  let t;
-  if (S.hi < S.hist.length - 1) t = S.hist[++S.hi];
-  else {
-    t = S.eng && S.eng.next();
-    if (!t) { finish(); return; }
-    S.hist.push(t);
-    if (S.hist.length > 400) S.hist.splice(0, 100);
-    S.hi = S.hist.length - 1;
+function trimHist() {                    // keep the list short on very long listening sessions
+  if (S.hi < 700) return;
+  const n = 400;
+  S.hist.splice(0, n); S.hi -= n;
+  if (S.ch) { S.ch.start -= n; S.ch.end -= n; }
+  if (S.next) { S.next.start -= n; if (S.next.chunk) { S.next.chunk.start -= n; S.next.chunk.end -= n; } }
+  if (S.resumeIdx != null) S.resumeIdx -= n;
+}
+
+/* downloading ahead */
+const BYTES = new Map(), hostOk = {};
+let bytesSize = 0;
+const hostOf = (u) => { try { return new URL(u, location.href).host; } catch (e) { return ''; } };
+async function bytesOf(t) {
+  const all = sources(t, set.lite);
+  const order = all.filter((u) => hostOk[hostOf(u)] === true).concat(all.filter((u) => hostOk[hostOf(u)] === undefined));
+  for (const u of order) {
+    const hit = BYTES.get(u);
+    if (hit) { BYTES.delete(u); BYTES.set(u, hit); return hit; }
+    const host = hostOf(u);
+    let r;
+    try { r = await fetch(u, { mode: 'cors', credentials: 'omit' }); }
+    catch (e) { if (navigator.onLine !== false) hostOk[host] = false; continue; }   // this server doesn't allow it: stream from it instead
+    if (!r.ok) continue;
+    hostOk[host] = true;
+    let p = null;
+    try { p = MP3.parse(new Uint8Array(await r.arrayBuffer())); } catch (e) {}
+    if (!p) continue;
+    p.key += '|' + u.slice(0, u.lastIndexOf('/'));
+    BYTES.set(u, p); bytesSize += p.data.length;
+    for (const [k, v] of BYTES) { if (bytesSize <= 40e6) break; BYTES.delete(k); bytesSize -= v.data.length; }
+    return p;
   }
-  playTrack(t);
+  return null;
 }
-function back() {
-  if (!S.cur) return;
-  if (au.currentTime > 3 || S.hi <= 0) { au.currentTime = 0; if (!S.want) toggle(); return; }
-  S.hi--; S.want = true; playTrack(S.hist[S.hi]);
+async function pool(list, n, fn) {
+  const out = new Array(list.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) { const k = i++; out[k] = await fn(list[k]); } }));
+  return out;
 }
-function skip() {
-  if (!S.eng) return;
-  S.hist.length = S.hi + 1;            // leave any Prev history and carry on from the engine
-  S.eng.skipItem(); S.want = true; forward();
+async function buildChunk(start) {
+  const list = [], max = set.lite ? 12 : 30;
+  for (let i = start; i < start + max; i++) {
+    if (!materialize(i)) break;
+    const t = S.hist[i];
+    if (i > start && t.first) break;     // one item per chunk, so a live order change never cuts through a chunk
+    list.push(t);
+    if (t.last) break;
+  }
+  if (!list.length) return null;
+  const parts = await pool(list, 4, bytesOf), use = [];
+  let size = 0;
+  for (const p of parts) { if (!p || (use.length && p.key !== use[0].key) || size > 8e6) break; use.push(p); size += p.data.length; }
+  if (!use.length) return null;
+  const marks = [];
+  let at = 0;
+  for (const p of use) { marks.push(at); at += p.dur; }
+  return { start, end: start + use.length - 1, marks, dur: at, blob: true, url: URL.createObjectURL(new Blob(use.map((p) => p.data), { type: 'audio/mpeg' })) };
 }
-function finish() {
-  S.want = false; S.ended = true; au.pause(); clearTimeout(wd);
-  setStatus('Finished'); toast(`${S.mix ? S.mix.name : 'Mix'}: finished`); ui();
+function directChunk(i) {
+  const urls = sources(S.hist[i], set.lite);
+  return { start: i, end: i, marks: [0], dur: 0, blob: false, urls, src: 0, url: urls[0] };
 }
-function playTrack(t) {
-  S.cur = t; S.urls = sources(t, set.lite); S.src = 0; S.err = false;
-  load();
-  LS.set('last', { mix: S.mix, st: S.eng.save(), s: t.s, a: t.a, rec: t.rec });
-  prefetch(); ui(); renderAyah(); markRead(true); mediaMeta();
+function dropNext() { if (S.next && S.next.chunk) URL.revokeObjectURL(S.next.chunk.url); S.next = null; }
+function prepareNext() {
+  const ch = S.ch;
+  if (!ch) return;
+  const start = ch.end + 1;
+  if (S.next && S.next.start === start) return;
+  dropNext();
+  if (!materialize(start)) return;
+  const rec = { start, chunk: null };
+  S.next = rec;
+  buildChunk(start).then((c) => {
+    if (S.next !== rec) { if (c) URL.revokeObjectURL(c.url); return; }
+    rec.chunk = c;
+    if (!c) warm(start);
+  }).catch(() => {});
 }
-function load() {
+let pre = null;
+function warm(i) {                       // can't download ahead: at least let the browser cache it (not on iPhone, which ignores it)
+  if (IOS || !S.hist[i]) return;
+  pre = pre || Object.assign(new Audio(), { preload: 'auto', muted: true });
+  const u = sources(S.hist[i], set.lite)[0];
+  if (pre.getAttribute('src') !== u) { pre.src = u; try { pre.load(); } catch (e) {} }
+}
+
+/* playing */
+const markAt = (ch, t) => { let k = 0; while (k + 1 < ch.marks.length && ch.marks[k + 1] <= t + 0.05) k++; return k; };
+function seekTo(t) { S.selfSeekAt = performance.now(); S.lastT = t; try { au.currentTime = t; } catch (e) {} }
+function playChunk(ch, at = 0) {
+  const old = S.ch;
+  if (TEST) LOG.push(ch.blob ? `src:blob:${ch.end - ch.start + 1}` : 'src:direct');
+  S.ch = ch; S.lastT = at; S.swapping = true; S.err = false; S.seekTo = at;
   clearTimeout(wd);
-  S.switching = true;
-  au.src = S.urls[S.src];
+  au.loop = true;
+  au.src = ch.url;
   au.volume = set.vol;
-  setStatus('Loading');
-  if (S.want) playAu();
-  wd = setTimeout(() => { if (S.want && au.readyState < 2) onErr(); }, 15000);   // stuck: try the next source
+  if (at > 0) seekTo(at);
+  if (old && old.blob && old !== ch && old.url !== ch.url) setTimeout(() => URL.revokeObjectURL(old.url), 3000);
+  setTrack(ch.start + markAt(ch, at));
+  if (S.want) { setStatus('Loading'); playAu(); }
+  wd = setTimeout(stuck, 15000);
+  prepareNext();
 }
 function playAu() {
   const p = au.play();
   if (p && p.catch) p.catch((e) => {
-    if (e && e.name === 'NotAllowedError') { S.want = false; S.switching = false; setStatus('Tap play'); nudge(true); ui(); }
+    if (e && e.name === 'NotAllowedError') { S.want = false; S.swapping = false; setStatus('Tap play'); nudge(true); ui(); }
   });
 }
-function prefetch() {                  // warm the cache with the next ayah so the switch is quick
-  const nt = S.hi < S.hist.length - 1 ? S.hist[S.hi + 1] : S.eng && S.eng.peek();
-  if (!nt) return;
-  const u = sources(nt, set.lite)[0];
-  if (pre.getAttribute('src') !== u) { pre.src = u; try { pre.load(); } catch (e) {} }
+const endOfSurah = (t) => !!t && !t.d && t.a > 0 && t.a === t.segEnd;
+function setTrack(i) {
+  if (i === S.hi && S.cur === S.hist[i]) return;
+  S.hi = i; S.cur = S.hist[i];
+  const t = S.cur;
+  if (TEST) LOG.push(t.d ? 'd' + t.d : t.s + ':' + t.a);
+  if (S.mix) LS.set('last', { mix: S.mix, st: t.st, s: t.s, a: t.a, d: t.d || 0, rec: t.rec });
+  ui(); renderAyah(); markRead(true); mediaMeta();
+  trimHist();
+}
+function syncTrack() {                   // which ayah of the chunk is playing now
+  const ch = S.ch;
+  if (!ch || !ch.blob || S.swapping) return;
+  const i = ch.start + markAt(ch, au.currentTime);
+  if (i === S.hi) return;
+  if (i === S.hi + 1 && S.sleep === 's' && endOfSurah(S.cur)) {
+    S.sleep = 0; S.want = false; au.pause(); seekTo(ch.marks[i - ch.start]);
+    setTrack(i); setStatus('Sleep: end of surah'); ui(); return;
+  }
+  setTrack(i);
+}
+function onWrap() {                      // the file looped back to its start: put the next one in
+  const ch = S.ch;
+  if (!ch || S.swapping) return;
+  const n = ch.end + 1;
+  if (S.sleep === 's' && endOfSurah(S.hist[ch.end])) {
+    S.sleep = 0; S.want = false; au.pause(); S.resumeIdx = n; setStatus('Sleep: end of surah'); ui(); return;
+  }
+  if (!S.want) return;
+  if (!materialize(n)) { finish(); return; }
+  if (S.next && S.next.start === n && S.next.chunk) { const c = S.next.chunk; S.next = null; playChunk(c); return; }
+  playChunk(directChunk(n));             // not downloaded yet: stream it, so the sound never stops
+}
+function jumpTo(i) {                     // a move the listener asked for (Next, Prev, Skip, tap)
+  if (!materialize(i)) { finish(); return; }
+  S.resumeIdx = null;
+  const ch = S.ch;
+  if (ch && ch.blob && i >= ch.start && i <= ch.end && au.getAttribute('src') === ch.url && !S.err) {
+    seekTo(ch.marks[i - ch.start]); setTrack(i);
+    if (S.want && au.paused) playAu();
+    return;
+  }
+  const n = S.next;
+  if (n && n.chunk && i >= n.chunk.start && i <= n.chunk.end) { S.next = null; playChunk(n.chunk, n.chunk.marks[i - n.chunk.start]); return; }
+  dropNext();
+  playChunk(directChunk(i));
 }
 function onErr() {
+  const ch = S.ch;
   clearTimeout(wd);
-  if (!S.cur || !au.getAttribute('src')) return;
-  if (S.src < S.urls.length - 1) { S.src++; setStatus('Trying another source'); load(); return; }
+  if (!ch || !au.getAttribute('src')) return;
+  if (ch.blob) { playChunk(directChunk(S.hi)); return; }
+  if (ch.src < ch.urls.length - 1) {
+    ch.src++; ch.url = ch.urls[ch.src];
+    S.swapping = true; au.src = ch.url;
+    if (S.want) playAu();
+    setStatus('Trying another source'); wd = setTimeout(stuck, 15000);
+    return;
+  }
   S.fails++;
   if (S.fails >= 4) {
-    S.want = false; S.switching = false; S.err = true; setStatus('No connection'); ui();
+    S.want = false; S.err = true; S.swapping = false; au.pause(); setStatus('No connection'); ui();
     toast("Can't reach the recitation server. Check your connection, then press play.");
     return;
   }
   toast(`${trackName(S.cur)} didn't load: skipped`);
-  forward();
+  if (!materialize(ch.end + 1)) { finish(); return; }
+  playChunk(directChunk(ch.end + 1));
+}
+function stuck() { if (S.want && au.readyState < 2) onErr(); }
+
+function startMix(mix, resume) {
+  audioSession();
+  mix = cleanMix(mix);
+  if (!mix || !mix.items.length) { toast('This mix is empty'); return; }
+  dropNext();
+  S.mix = mix; S.eng = new Engine(mix, engOpts()); S.hist = []; S.hi = -1; S.cur = null; S.ch = null;
+  S.ended = false; S.err = false; S.fails = 0; S.preview = null; S.resumeIdx = null;
+  if (resume) S.eng.restore(resume.st, resume.s, resume.a, resume.rec);
+  if (!materialize(0)) { toast('This mix is empty'); return; }
+  S.want = true; nudge(false);
+  playChunk(directChunk(0));
+  renderPresets(); if (curView === 'vMix') renderMixes();
+}
+const engOpts = () => ({ basmala: set.basm, rec: () => set.rec });
+function resumeLast() {
+  if (!last || !last.mix) return false;
+  const m = cleanMix(last.mix);
+  if (!m || !m.items.length) return false;
+  const saved = m.id === RUQYAH.id ? RUQYAH : mixes.find((x) => x.id === m.id);
+  startMix(saved || m, { st: last.st, s: last.s, a: last.a, rec: last.rec });
+  return true;
+}
+function nextAyah() { if (!S.eng) { toggle(); return; } S.want = true; jumpTo(S.hi + 1); ui(); }
+function back() {
+  if (!S.cur) return;
+  const ch = S.ch, from = ch && ch.blob ? ch.marks[S.hi - ch.start] : 0;
+  if (au.currentTime - from > 3 || S.hi <= 0) { seekTo(from); if (!S.want) toggle(); return; }
+  S.want = true; jumpTo(S.hi - 1); ui();
+}
+function skip() {
+  if (!S.eng) { toggle(); return; }
+  let k = S.hist.findIndex((t, i) => i > S.hi && t.first);
+  if (k < 0) { S.eng.skipItem(); k = S.hist.length; if (!materialize(k)) { finish(); return; } }
+  S.want = true; jumpTo(k); ui();
+}
+function finish() {
+  S.want = false; S.ended = true; au.pause(); clearTimeout(wd); dropNext();
+  setStatus('Finished'); toast(`${S.mix ? S.mix.name : 'Mix'}: finished`); ui();
 }
 function pause() { S.want = false; au.pause(); setStatus('Paused'); ui(); }
 function toggle() {
+  audioSession();
   if (S.want) { pause(); return; }
   nudge(false);
   if (!S.eng) { if (!resumeLast()) startMix(mixes[0] || STARTER[0]); return; }
   if (S.ended) { startMix(S.mix); return; }
   S.want = true;
-  if (S.err) { S.fails = 0; playTrack(S.cur); return; }
-  if (S.cur && au.getAttribute('src') && !au.ended) { playAu(); setStatus('Playing'); } else forward();
-  ui();
+  if (S.resumeIdx != null) { jumpTo(S.resumeIdx); ui(); return; }
+  if (S.err || !S.ch || !au.getAttribute('src')) { S.err = false; S.fails = 0; dropNext(); playChunk(directChunk(Math.max(0, S.hi))); ui(); return; }
+  playAu(); ui();
 }
-au.addEventListener('playing', () => { S.switching = false; S.fails = 0; clearTimeout(wd); setStatus('Playing'); ui(); });
+au.addEventListener('loadedmetadata', () => { if (S.seekTo > 0) { const t = S.seekTo; S.seekTo = 0; if (Math.abs(au.currentTime - t) > 0.1) seekTo(t); } });
+au.addEventListener('playing', () => { S.swapping = false; S.fails = 0; clearTimeout(wd); setStatus('Playing'); registerSession(); ui(); });
 au.addEventListener('waiting', () => { if (S.want) setStatus('Loading'); });
 au.addEventListener('error', onErr);
-au.addEventListener('ended', () => {
-  if (S.sleep === 's' && S.cur && S.cur.a > 0 && S.cur.a === S.cur.segEnd) {
-    S.sleep = 0; S.want = false; setStatus('Sleep: end of surah'); ui(); return;
-  }
-  if (S.want) forward();
+au.addEventListener('seeking', () => {
+  if (performance.now() - S.selfSeekAt < 600) return;
+  if (S.ch && S.lastT > 0.3 && au.currentTime < 0.3) onWrap();
 });
-au.addEventListener('pause', () => {       // paused by the phone (a call, another app, headphones out)
-  if (S.switching || au.ended || !S.want) return;
+au.addEventListener('timeupdate', () => {
+  const t = au.currentTime;
+  if (S.ch && !S.swapping && S.lastT > 0.3 && t + 0.5 < S.lastT && performance.now() - S.selfSeekAt > 600) { onWrap(); return; }
+  S.lastT = t;
+  syncTrack(); sleepCheck();
+});
+au.addEventListener('ended', onWrap);    // only if a browser ignores loop
+au.addEventListener('pause', () => {     // paused by the phone (a call, another app, headphones out)
+  if (!S.want || S.swapping || au.ended) return;
   S.want = false; setStatus('Paused'); ui();
 });
-au.addEventListener('timeupdate', sleepCheck);
 
 /* ---------- sleep timer ---------- */
 const SLEEPS = [0, 15, 30, 60, 90, 's'];
@@ -201,10 +370,23 @@ function trHtml(d, i) {
   if (set.lang === 'en' || set.lang === 'both') out.push(`<p class="tr" lang="en">${esc(d.en[i])}</p>`);
   return out.join('');
 }
-const trackName = (t) => (t.a ? `${sName(t.s)} ${t.s}:${t.a}` : `${sName(t.s)} · Basmala`);
+const trackName = (t) => (t.d ? `Dua · ${DUAS[t.d].t}` : t.a ? `${sName(t.s)} ${t.s}:${t.a}` : `${sName(t.s)} · Basmala`);
+const isRuqyah = () => !!S.mix && S.mix.id === RUQYAH.id;
+function ruqyahNote(t) {                 // why this part is in the Ruqyah, and where that comes from
+  if (!isRuqyah() || t.d || !RUQYAH_PARTS[t.item]) return '';
+  const [, kind, why, ref] = RUQYAH_PARTS[t.item];
+  return `<p class="ref">${kind === 'Sunnah' ? 'Ruqyah from the Sunnah' : 'Ruqyah ayahs recited by scholars'}${why ? ' · ' + esc(why) : ''}${ref ? ' (' + esc(ref) + ')' : ''}</p>`;
+}
 async function renderAyah() {
   const t = S.cur || S.preview, boxes = [$('#mushaf'), $('#mushaf2')];
   if (!t) { boxes.forEach((b) => (b.innerHTML = '<p class="empty-hint">Tap a preset below, or press play.</p>')); return; }
+  if (t.d) {
+    const du = DUAS[t.d], nDua = RUQYAH_PARTS.filter((x) => x[0].k === 'd'), at = nDua.findIndex((x) => x[0].d === t.d) + 1;
+    const html = `<div class="mhead"><span>Ruqyah · Dua ${at || ''}${at ? ' of ' + nDua.length : ''}</span><b>${esc(du.ref)}</b></div>`
+      + `<p class="ar dua" lang="ar">${esc(du.ar)}</p>${set.lang === 'off' ? '' : `<p class="tr" lang="en">${esc(du.en)}</p>`}<p class="ref">${esc(du.n)}</p>`;
+    boxes.forEach((b) => (b.innerHTML = html));
+    return;
+  }
   const [d, f] = await Promise.all([text(t.s), t.a === 0 ? text(1) : null]);
   if ((S.cur || S.preview) !== t) return;
   const head = `<div class="mhead"><span>${esc(sName(t.s))} ${t.a ? t.s + ':' + t.a : '· Basmala'}</span><b>${SAJ.has(t.s + ':' + t.a) ? '۩ Sajdah' : ''}</b></div>`;
@@ -212,11 +394,11 @@ async function renderAyah() {
   if (t.a === 0) body = `<p class="ar" lang="ar">${esc(BASMALA)}</p>${trHtml(f, 0)}`;
   else if (d) body = `<p class="ar" lang="ar">${esc(d.ar[t.a - 1])} <span class="n">۝${arNum(t.a)}</span></p>${trHtml(d, t.a - 1)}`;
   else body = '<p class="empty-hint">The text needs a connection the first time a surah is opened.</p>';
-  boxes.forEach((b) => (b.innerHTML = head + body));
+  boxes.forEach((b) => (b.innerHTML = head + body + ruqyahNote(t)));
 }
 
 /* ---------- LCD ---------- */
-const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcfgd', '-': 'g', ' ': '' };
+const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcfgd', '-': 'g', ' ': '', d: 'bcdeg', U: 'bcdef', A: 'abcefg' };
 {
   const dg = '<div class="dg">' + ['a', 'g', 'd'].map((k) => `<i class="sg sh s-${k}" data-k="${k}"></i>`).join('') + ['f', 'b', 'e', 'c'].map((k) => `<i class="sg sv s-${k}" data-k="${k}"></i>`).join('') + '</div>';
   $('#digits').innerHTML = dg + dg + dg + '<div class="colon"><b></b><b></b></div>' + dg + dg + dg;
@@ -229,7 +411,7 @@ const dial = $('#dial'), needle = $('#needle');
 function drawDial() {
   const W = dial.clientWidth, H = dial.clientHeight;
   if (!W) return;
-  const t = S.cur || S.preview, n = t ? COUNT[t.s - 1] : 114, pad = 10, span = W - 2 * pad;
+  const t = S.cur || S.preview, n = t ? (t.d ? Math.max(2, S.mix ? S.mix.items.length : 2) : COUNT[t.s - 1]) : 114, pad = 10, span = W - 2 * pad;
   const x = (k) => pad + (n > 1 ? ((k - 1) / (n - 1)) * span : span / 2);
   const major = [1, 2, 5, 10, 20, 25, 50, 100].find((st) => n / st <= W / 46) || 100;
   const minor = [1, 2, 5, 10, 20, 50].find((st) => n / st <= W / 6) || 50;
@@ -240,7 +422,7 @@ function drawDial() {
   if (labels[labels.length - 1] !== n && x(n) - x(labels[labels.length - 1]) > 26) labels.push(n);
   for (const k of labels) svg += `<line x1="${x(k)}" y1="3" x2="${x(k)}" y2="14" stroke="currentColor" stroke-width="1.6"/><text x="${x(k)}" y="${H - 3}" font-size="10" text-anchor="middle" fill="currentColor" font-family="Share Tech Mono, monospace">${k}</text>`;
   dial.innerHTML = svg;
-  needle.style.left = (t ? x(Math.max(1, t.a)) : x(1)) + 'px';
+  needle.style.left = (t ? x(t.d ? (t.item | 0) + 1 : Math.max(1, t.a)) : x(1)) + 'px';
   needle.classList.toggle('lost', !S.cur);
 }
 new ResizeObserver(drawDial).observe(dial);
@@ -259,8 +441,8 @@ function marquee(txt) {
 const ORDER_SHORT = { fwd: 'In order', rev: 'Vice versa', both: 'Both ways', shuf: 'Shuffle' };
 function setStatus(s) { S.status = s; const el = $('#lStatT'); if (el) el.textContent = s; $('#lStat').classList.toggle('on', s === 'Playing'); lcdInfo(); dock(); }
 function lcdInfo() {
-  const p = S.eng && S.eng.progress(), sl = sleepText();
-  $('#lInfo').textContent = [p && p.items > 1 ? `Item ${(p.item | 0) + 1}/${p.items}` : '', sl].filter(Boolean).join(' · ');
+  const n = S.mix ? S.mix.items.length : 0, sl = sleepText();
+  $('#lInfo').textContent = [S.cur && n > 1 ? `Item ${(S.cur.item | 0) + 1}/${n}` : '', sl].filter(Boolean).join(' · ');
   $('#sleepLbl').textContent = S.sleep === 's' ? 'Surah' : S.sleep ? S.sleep + 'm' : 'Sleep';
 }
 const presetNo = (m) => { const i = m ? mixes.findIndex((x) => x.id === m.id) : -1; return i >= 0 && i < 8 ? `P${i + 1} ` : ''; };
@@ -269,7 +451,11 @@ function ui() {
   $('#lcd').classList.toggle('idle', !S.want);
   $('#lamp').classList.toggle('on', S.want);
   $('#lMix').textContent = m ? presetNo(m) + m.name : S.preview ? 'Resume ' + S.preview.name : 'No mix';
-  if (t) {
+  if (t && t.d) {
+    marquee(`Ruqyah · ${DUAS[t.d].t}`);
+    $('#lRec').textContent = 'Hisn al-Muslim recording';
+    digits('dUA' + pad3(t.d)); $('#lOf').textContent = 'Dua'; $('#lJuz').textContent = 'Ruqyah';
+  } else if (t) {
     const sr = SURAH[t.s - 1];
     marquee(S.cur ? `${sr[0]} · ${sr[2]}` : `Press play to carry on · ${sr[0]} ${t.s}:${t.a || 1}`);
     const r = REC[t.rec] || REC[set.rec] || REC.alafasy;
@@ -306,6 +492,9 @@ function ui() {
   $('#lStatT').textContent = S.status;
   lcdInfo(); drawDial(); dock();
   $$('#presets .pre').forEach((b) => b.classList.toggle('cur', !!m && mixes[+b.dataset.i] && mixes[+b.dataset.i].id === m.id));
+  $('#kRuq').classList.toggle('lit', isRuqyah());
+  $('#kRuq').setAttribute('aria-pressed', String(isRuqyah() && S.want));
+  syncSession();
 }
 function dock() {
   const t = S.cur || S.preview;
@@ -313,7 +502,7 @@ function dock() {
   if (!t) return;
   $('#dName').textContent = trackName(t);
   const r = REC[t.rec];
-  $('#dSub').textContent = [r ? r.name : '', S.status].filter(Boolean).join(' · ');
+  $('#dSub').textContent = [t.d ? 'Ruqyah' : r ? r.name : '', S.status].filter(Boolean).join(' · ');
 }
 function nudge(on) { $$('.js-play').forEach((b) => b.classList.toggle('nudge', on)); }
 
@@ -323,19 +512,22 @@ function mediaMeta() {
   const t = S.cur, r = REC[t.rec];
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: trackName(t), artist: r ? r.name : 'Tilawa', album: 'Tilawa · ' + (S.mix ? S.mix.name : ''),
+      title: trackName(t), artist: t.d ? 'Hisn al-Muslim' : r ? r.name : 'Tilawa', album: 'Tilawa · ' + (S.mix ? S.mix.name : ''),
       artwork: [{ src: new URL('icons/icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' }],
     });
   } catch (e) {}
 }
-if ('mediaSession' in navigator) {
+function registerSession() {             // again on every start: iPhone only keeps the handlers of the element that is "now playing"
+  if (!('mediaSession' in navigator)) return;
   const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch (e) {} };
   h('play', () => { if (!S.want) toggle(); });
   h('pause', () => { if (S.want) pause(); });
   h('stop', () => { if (S.want) pause(); });
-  h('nexttrack', () => { if (S.eng) { S.want = true; forward(); } });
+  h('nexttrack', nextAyah);
   h('previoustrack', back);
+  h('seekbackward', null); h('seekforward', null); h('seekto', null);   // so the lock screen shows previous / next, not 10-second jumps
 }
+registerSession();
 const syncSession = () => { try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = S.want ? 'playing' : 'paused'; } catch (e) {} };
 
 /* ---------- presets and the keys ---------- */
@@ -358,7 +550,7 @@ $('#presets').addEventListener('click', (e) => {
 $('#play').addEventListener('click', toggle);
 $('#dPlay').addEventListener('click', toggle);
 $('#prev').addEventListener('click', back);
-$('#next').addEventListener('click', () => { if (!S.eng) { toggle(); return; } S.want = true; forward(); });
+$('#next').addEventListener('click', nextAyah);
 $('#dNext').addEventListener('click', () => $('#next').click());
 $('#skip').addEventListener('click', () => { if (!S.eng) { toggle(); return; } skip(); });
 function updateMix(fn) {                // change the playing mix, and its saved copy
@@ -372,8 +564,7 @@ $('#order').addEventListener('click', () => {
   const ks = Object.keys(ORDER_NAME);
   let o;
   if (!updateMix((m) => { o = o || ks[(ks.indexOf(m.order) + 1) % ks.length]; m.order = o; })) return;
-  if (S.eng) S.eng.setOrder(o);
-  prefetch();
+  if (S.eng) liveOrder(o);
   toast('Order: ' + ORDER_SHORT[o] + (S.mix.items.length < 2 ? ' (needs 2 or more items)' : ''));
   ui();
 });
@@ -382,7 +573,7 @@ $('#kLoop').addEventListener('click', () => {
   if (!updateMix((m) => { if (v === undefined) v = !m.loop; m.loop = v; })) return;
   if (S.eng) S.eng.setLoop(v);
   if (v && S.ended) S.ended = false;
-  prefetch();
+  if (S.ch) prepareNext();
   toast('Loop ' + (v ? 'on' : 'off')); ui();
 });
 $('#kLang').addEventListener('click', () => {
@@ -399,7 +590,22 @@ $('#kSleep').addEventListener('click', () => {
 });
 function applyLight() { if (set.light === 'amber') document.documentElement.setAttribute('data-light', 'amber'); else document.documentElement.removeAttribute('data-light'); }
 $('#kLight').addEventListener('click', () => { set.light = set.light === 'amber' ? 'green' : 'amber'; saveSet(); applyLight(); });
-$('#home').addEventListener('click', () => { const t = S.cur || S.preview; if (t) { R.s = t.s; show('vRead'); } else toast('Pick a preset to start'); });
+$('#home').addEventListener('click', () => { const t = S.cur || S.preview; if (t && !t.d) { R.s = t.s; show('vRead'); } else toast(t ? 'Ruqyah dua playing' : 'Pick a preset to start'); });
+function liveOrder(o) {                  // new order straight away: the rest of this round is re-planned after the item playing now
+  const k = S.hist.findIndex((t, i) => i > S.hi && t.first);
+  if (k > 0 && S.cur && S.cur.st) {
+    S.hist.length = k;
+    if (S.next && S.next.start >= k) dropNext();
+    S.eng.load(S.cur.st); S.eng.playIdx = S.cur.item;
+  }
+  S.eng.setOrder(o);
+  if (S.ch) prepareNext();
+}
+$('#kRuq').addEventListener('click', () => {
+  if (isRuqyah()) { toggle(); return; }
+  startMix(RUQYAH);
+  toast('Ruqyah: ayahs and duas, on loop');
+});
 const vol = $('#vol');
 {
   au.volume = 0.5;
@@ -443,6 +649,7 @@ $('#recList').addEventListener('change', (e) => {
 });
 $('#optLite').addEventListener('change', (e) => { set.lite = e.target.checked; saveSet(); });
 $('#optBasm').addEventListener('change', (e) => { set.basm = e.target.checked; saveSet(); if (S.eng) S.eng.basmala = set.basm; });
+$('#optLite').addEventListener('change', () => { if (S.ch) { dropNext(); prepareNext(); } });
 
 /* scopes for random picks */
 const SCOPES = [['all', 'Whole Quran'], ['j:30', 'Juz Amma'], ['j:28-30', 'Juz 28–30'], ['mk', 'Makki'], ['md', 'Madani']];
@@ -582,7 +789,7 @@ function show(v) {
   $$('.nav').forEach((b) => b.setAttribute('aria-current', String(b.dataset.v === v)));
   if (v === 'vSurah') renderSurahs();
   if (v === 'vMix') renderMixes();
-  if (v === 'vRead') { if (S.cur && set.follow && R.s !== S.cur.s && !R.pinned) R.s = S.cur.s; R.pinned = false; renderRead(); }
+  if (v === 'vRead') { if (S.cur && !S.cur.d && set.follow && R.s !== S.cur.s && !R.pinned) R.s = S.cur.s; R.pinned = false; renderRead(); }
   dock();
   try { history.replaceState(null, '', v === 'vPlay' ? location.pathname + location.search : '#' + { vSurah: 'surahs', vMix: 'mixes', vRead: 'read' }[v]); } catch (e) {}
 }
@@ -599,7 +806,7 @@ function renderSurahs() {
   if (SF.f === 'juz') {
     const rows = JUZ.map(([s, a], i) => ({ j: i + 1, s, a })).filter((r) => !q || String(r.j) === q || norm(sName(r.s)).includes(nq));
     $('#sCount').textContent = rows.length + ' juz';
-    $('#sList').innerHTML = rows.map((r) => `<li class="row${S.cur && juzOf(S.cur.s, Math.max(1, S.cur.a)) === r.j ? ' on' : ''}"><button class="hit" data-juz="${r.j}"><span class="badge">${r.j}</span><span class="tx"><b>Juz ${r.j}</b><small>Starts at ${esc(sName(r.s))} ${r.s}:${r.a}</small></span></button></li>`).join('');
+    $('#sList').innerHTML = rows.map((r) => `<li class="row${S.cur && !S.cur.d && juzOf(S.cur.s, Math.max(1, S.cur.a)) === r.j ? ' on' : ''}"><button class="hit" data-juz="${r.j}"><span class="badge">${r.j}</span><span class="tx"><b>Juz ${r.j}</b><small>Starts at ${esc(sName(r.s))} ${r.s}:${r.a}</small></span></button></li>`).join('');
     return;
   }
   const bare = (v) => norm(v).replace(/^(al|an|as|at|ad|ar|az|ash|adh|ath)(?=..)/, '');
@@ -672,6 +879,7 @@ async function renderRead() {
 }
 function markRead(scroll) {
   if (curView !== 'vRead') return;
+  if (S.cur && S.cur.d) return;
   if (S.cur && set.follow && S.cur.s !== R.s && scroll) { R.s = S.cur.s; renderRead().then(() => markRead(true)); return; }
   $$('#rBody .ay.on').forEach((x) => x.classList.remove('on'));
   if (!S.cur || S.cur.s !== R.s) return;
@@ -696,7 +904,16 @@ $('#rBody').addEventListener('click', (e) => { const el = e.target.closest('.ay'
 $('#rBody').addEventListener('keydown', (e) => { const el = e.target.closest('.ay'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); playFrom(el); } });
 
 /* about and backup */
-$('#kInfo').addEventListener('click', () => { $('#bkText').value = JSON.stringify(mixes); openSheet('shInfo'); });
+function renderRuqInfo() {
+  const groups = { Sunnah: [], Scholars: [], Dua: [] };
+  for (const [it, kind, why, ref] of RUQYAH_PARTS) groups[kind].push(kind === 'Dua'
+    ? `<li><span lang="ar" class="arn">${esc(DUAS[it.d].ar)}</span><br>${esc(DUAS[it.d].en)} <i>(${esc(DUAS[it.d].ref)})</i></li>`
+    : `<li>${esc(itemLabel(it))}${why ? ' · ' + esc(why) : ''}${ref ? ` <i>(${esc(ref)})</i>` : ''}</li>`);
+  $('#ruqInfo').innerHTML = `<p><b>From the Sunnah</b></p><ul>${groups.Sunnah.join('')}</ul>`
+    + `<p><b>Ayahs scholars recite in ruqyah</b> (as in the longer lists teachers use)</p><ul>${groups.Scholars.join('')}</ul>`
+    + `<p><b>Authentic duas</b>, read in the Hisn al-Muslim recordings. Each plays once; say the ones marked 3 or 7 times yourself.</p><ul class="duas">${groups.Dua.join('')}</ul>`;
+}
+$('#kInfo').addEventListener('click', () => { $('#bkText').value = JSON.stringify(mixes); renderRuqInfo(); openSheet('shInfo'); });
 $('#bkCopy').addEventListener('click', async () => {
   const v = $('#bkText').value;
   try { await navigator.clipboard.writeText(v); toast('Copied'); } catch (e) { $('#bkText').select(); toast('Select all and copy'); }
@@ -727,5 +944,5 @@ show({ '#surahs': 'vSurah', '#mixes': 'vMix', '#read': 'vRead' }[location.hash] 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1'))
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 /* for the automated tests only: read-only view of the player state */
-if (/[?&]test=1\b/.test(location.search)) window.__tl = { S, mixes, set };
+if (TEST) window.__tl = { S, mixes, set, log: LOG, hostOk, startMix, au, get mixesNow() { return mixes; } };
 }
