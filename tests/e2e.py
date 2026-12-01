@@ -320,6 +320,7 @@ with sync_playwright() as p:
     policy['cors'] = {'everyayah.com': True, 'cdn.islamic.network': True}
     ctx, pg = page(br)
     check(pg.locator('#volrow').is_visible(), 'volume slider shown where the browser obeys it (Android, computers)')
+    check(pg.locator('#kRec').inner_text().strip() == 'QARI' and pg.locator('#kRec svg.chev').count() == 1, 'the reciter key reads QARI, with a selector arrow')
     m0 = mark(pg)
     pg.locator('#presets .pre').first.click()                     # As-Saffat ⇄ Qaf, Alafasy
     wait_cur(pg, '37:4', 15)
