@@ -10,7 +10,7 @@ import re
 import sys
 import time
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs, unquote
 from playwright.sync_api import sync_playwright
 
 BASE, SHOTS = sys.argv[1].rstrip('/'), Path(sys.argv[2])
@@ -58,14 +58,25 @@ def audio_route(route):
         route.fulfill(status=200, body=TONES[ayah_of(url) % 3], headers=hdr)
 
 
-def page(br, w=390, h=844, mobile=True):
+gc_hits = []
+
+
+def gc_route(route):
+    gc_hits.append(route.request.url)
+    route.fulfill(status=200, body='', headers={'Content-Type': 'text/plain'})
+
+
+def page(br, w=390, h=844, mobile=True, query='?test=1', gpc=False):
     ctx = br.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=mobile, has_touch=mobile)
     ctx.route(AUDIO, audio_route)
+    ctx.route(re.compile(r'https://[^/]*goatcounter\.com/.*'), gc_route)
+    if gpc:
+        ctx.add_init_script("Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true })")
     pg = ctx.new_page()
     pg.errors = []
     pg.on('console', lambda m: pg.errors.append((m.text, (m.location or {}).get('url', ''))) if m.type == 'error' else None)
     pg.on('pageerror', lambda e: pg.errors.append((str(e), 'pageerror')))
-    pg.goto(BASE + '/?test=1')
+    pg.goto(BASE + '/' + query)
     pg.wait_for_function('window.__tl')
     pg.wait_for_timeout(300)
     return ctx, pg
@@ -521,6 +532,69 @@ with sync_playwright() as p:
     wait(pg, settled, 3)
     rm = pg.evaluate(wheel_js)
     check(rm['rec'] == 'basit' and abs(rm['mid']) < 1, 'reduce-motion setting: flat list, no bounce, tap still works')
+    ctx.close()
+
+    print('13. Anonymous counts (GoatCounter site "telcusub"): what is sent, what never is, the off switch')
+    check(not gc_hits, f'scenarios 1-12 (a local test copy) sent no counts at all ({len(gc_hits)})')
+    ctx, pg = page(br, 390, 844, query='?test=1&tally=test')
+    pg.wait_for_timeout(300)
+    q = lambda u: parse_qs(urlparse(u).query)
+    ps = lambda: [q(u).get('p', [''])[0] for u in gc_hits]
+    h0 = q(gc_hits[0]) if gc_hits else {}
+    check(len(gc_hits) == 1 and urlparse(gc_hits[0]).hostname == 'telcusub.goatcounter.com' and urlparse(gc_hits[0]).path == '/count', f'opening the app: one visit to telcusub.goatcounter.com/count ({len(gc_hits)})')
+    check(h0.get('p') == ['/'] and 'e' not in h0 and h0.get('t', [''])[0].startswith('Tilawa'), f"the visit: page and title ({h0.get('p')}, {h0.get('t')})")
+    check(set(h0) <= {'p', 't', 'r', 's', 'b', 'rnd'}, f'the visit carries nothing else: page, title, referrer, screen width ({sorted(h0)})')
+    pg.locator('#kRuq').click(); wait_cur(pg, '1:1', 10)
+    pg.wait_for_timeout(200)
+    check('play/ruqyah' in ps() and 'qari/alafasy' in ps(), f'RUQYAH key: counts play/ruqyah and the Qari ({ps()[1:]})')
+    ev = [q(u) for u in gc_hits[1:]]
+    check(ev and all(e.get('e') == ['true'] for e in ev), 'plays are sent as events, not page visits')
+    check(any(e.get('t') == ['Qari: Mishary Rashid Alafasy'] for e in ev), 'the Qari has a readable title')
+    pg.locator('#kRuq').click()                                   # pause
+    pg.locator('#presets .pre').first.click(); pg.wait_for_timeout(400)
+    pg.locator('#play').click(); pg.locator('#presets .pre').first.click(); pg.wait_for_timeout(400)
+    check(ps().count('play/mix/saffat-qaf') == 1, f"a starter mix counts by its id, and a second tap within 20 s isn't counted twice ({ps().count('play/mix/saffat-qaf')})")
+    pg.locator('.nav[data-v=vSurah]').click(); pg.wait_for_timeout(200)
+    pg.locator('#sList [data-play="67"]').click(); pg.wait_for_timeout(400)
+    sh = [q(u) for u in gc_hits if 'play%2Fsurah%2F67' in u or 'play/surah/67' in unquote(u)]
+    check(sh and sh[0].get('t') == ['Surah 67 · Al-Mulk'], f"a surah from the list: play/surah/67, 'Surah 67 · Al-Mulk' ({sh[0].get('t') if sh else None})")
+    pg.locator('.nav[data-v=vMix]').click()
+    pg.locator('#newMix').click()
+    pg.locator('#mxName').fill('Secret family name mix')
+    pg.select_option('#aS', '36'); pg.locator('#aGo').click()
+    pg.locator('#mxPlay').click(); pg.wait_for_timeout(400)
+    check('play/my-mix' in ps(), 'your own mix counts only as play/my-mix')
+    check(not any('secret' in unquote(u).lower() or 'family' in unquote(u).lower() for u in gc_hits), "the name you gave your mix is never sent")
+    pg.locator('.nav[data-v=vPlay]').click()
+    pg.locator('#kRec').click(); pg.wait_for_timeout(150)
+    pg.locator('#recList input[value=ayyub]').dispatch_event('click')
+    wait(pg, "window.__tl.set.rec === 'ayyub'", 5, 'Ayyub')
+    pg.locator('#shRec .js-close').click(); pg.wait_for_timeout(200)
+    check('qari/ayyub' in ps(), 'changing the Qari while playing counts the new Qari')
+    check(all(k in {'p', 't', 'r', 's', 'b', 'rnd', 'e'} for u in gc_hits for k in q(u)), 'no count carries anything beyond page/event, title, referrer, screen width')
+    check(all(q(u).get('b') == ['153'] for u in gc_hits), 'a robot browser (this test) marks itself, so the real dashboard would leave it out')
+    pg.locator('#play').click()
+    pg.locator('#kInfo').click(); pg.wait_for_timeout(150)
+    check(pg.locator('#optCount').is_checked() and 'GoatCounter' in pg.locator('#shInfo').inner_text(), 'Info explains the counts, with the switch on')
+    pg.locator('#optCount').click()
+    pg.locator('#shInfo .js-close').click()
+    n = len(gc_hits)
+    pg.locator('#kRuq').click(); pg.wait_for_timeout(400)
+    check(len(gc_hits) == n, 'switched off: playing sends nothing')
+    pg.reload(); pg.wait_for_function('window.__tl'); pg.wait_for_timeout(300)
+    check(len(gc_hits) == n and pg.evaluate('window.__tl.tally.why()') == 'switched off', 'switched off: reopening sends nothing either, and it stays off')
+    pg.locator('#kInfo').click(); pg.wait_for_timeout(150)
+    check(not pg.locator('#optCount').is_checked(), 'Info shows it off')
+    pg.locator('#optCount').click(); pg.locator('#shInfo .js-close').click()
+    pg.reload(); pg.wait_for_function('window.__tl'); pg.wait_for_timeout(300)
+    check(len(gc_hits) == n + 1, 'switched back on: counting again')
+    check(not pg.errors, 'no console errors' + (': ' + str(pg.errors[:2]) if pg.errors else ''))
+    ctx.close()
+    n = len(gc_hits)
+    ctx, pg = page(br, 390, 844, query='?test=1&tally=test', gpc=True)
+    pg.wait_for_timeout(300)
+    pg.locator('#kRuq').click(); pg.wait_for_timeout(500)
+    check(len(gc_hits) == n and pg.evaluate('window.__tl.tally.why()').startswith('browser asks'), 'a browser that asks not to be tracked (Global Privacy Control): nothing is sent')
     ctx.close()
 
     iph = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=3, is_mobile=True, has_touch=True,

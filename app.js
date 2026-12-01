@@ -285,6 +285,7 @@ function startMix(mix, resume) {
   S.want = true; nudge(false);
   playChunk(directChunk(0));
   renderPresets(); if (curView === 'vMix') renderMixes();
+  countPlay(mix, resume);
 }
 const engOpts = () => ({ basmala: set.basm, rec: () => set.rec });
 function resumeLast() {
@@ -767,7 +768,7 @@ function commitRec(i) {
 function chooseRec(id) {
   set.rec = id; saveSet();
   const live = !!(S.eng && S.cur);
-  if (live) liveReciter(id);
+  if (live) { liveReciter(id); countQari(id); }
   toast(id === 'rot' ? 'A different reciter ' + (live ? 'from the next surah' : 'each time') : 'Reciter: ' + REC[id].name);
   ui();
 }
@@ -1115,7 +1116,7 @@ function renderRuqInfo() {
     + `<p><b>Ayahs scholars recite in ruqyah</b> (as in the longer lists teachers use)</p><ul>${groups.Scholars.join('')}</ul>`
     + `<p><b>Authentic duas</b>, read in the Hisn al-Muslim recordings. Each plays once; say the ones marked 3 or 7 times yourself.</p><ul class="duas">${groups.Dua.join('')}</ul>`;
 }
-$('#kInfo').addEventListener('click', () => { $('#bkText').value = JSON.stringify(mixes); renderRuqInfo(); openSheet('shInfo'); });
+$('#kInfo').addEventListener('click', () => { $('#bkText').value = JSON.stringify(mixes); renderRuqInfo(); $('#optCount').checked = Tally.on; openSheet('shInfo'); });
 $('#bkCopy').addEventListener('click', async () => {
   const v = $('#bkText').value;
   try { await navigator.clipboard.writeText(v); toast('Copied'); } catch (e) { $('#bkText').select(); toast('Select all and copy'); }
@@ -1146,5 +1147,32 @@ show({ '#surahs': 'vSurah', '#mixes': 'vMix', '#read': 'vRead' }[location.hash] 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1'))
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 /* for the automated tests only: read-only view of the player state */
-if (TEST) window.__tl = { S, mixes, set, log: LOG, hostOk, startMix, au, wheel: W, get mixesNow() { return mixes; } };
+/* ---------- anonymous counts (see tally.js) ----------
+   GoatCounter site "telcusub" shows, by country: how often Tilawa is opened, what kind of thing is
+   played, and which Qari. The names people give their own mixes are never sent. */
+Tally.start('telcusub');
+Tally.visit();
+function countPlay(mix, resume) {
+  const id = mix.id || '', it = mix.items[0] || {};
+  let p, t;
+  if (resume) { p = 'play/continue'; t = 'Play: carry on where I left off'; }
+  else if (id === RUQYAH.id) { p = 'play/ruqyah'; t = 'Play: RUQYAH key (ayahs and duas)'; }
+  else if (STARTER.some((x) => x.id === id)) { p = 'play/mix/' + id; t = 'Mix: ' + STARTER.find((x) => x.id === id).name; }
+  else if (/^rand-(ra|rp|rs)-/.test(id)) { p = 'play/random/' + it.k + '/' + (it.sc || 'all'); t = 'Random: ' + mix.name; }
+  else if (id === 'adhoc' && it.k === 's' && mix.items.length === 1) { p = 'play/surah/' + it.s; t = 'Surah ' + it.s + ' · ' + sName(it.s); }
+  else if (id === 'adhoc' && it.k === 'j') { p = 'play/juz/' + it.j; t = 'Juz ' + it.j; }
+  else if (id === 'adhoc' && it.k === 'r') { p = 'play/from-ayah/' + it.s; t = 'From an ayah in Surah ' + it.s + ' · ' + sName(it.s); }
+  else { p = 'play/my-mix'; t = 'Mix: one of my own'; }
+  Tally.event(p, t);
+  countQari(mix.rec || set.rec);
+}
+function countQari(id) {
+  if (!id) return;
+  Tally.event('qari/' + id, 'Qari: ' + (id === 'rot' ? 'a different one each time' : REC[id] ? REC[id].name + (REC[id].style !== 'Murattal' ? ' · ' + REC[id].style : '') : id));
+}
+$('#optCount').addEventListener('change', (e) => {
+  Tally.on = e.target.checked;
+  toast(e.target.checked ? 'Anonymous counts: on' : 'Anonymous counts: off. Nothing is sent');
+});
+if (TEST) window.__tl = { S, mixes, set, log: LOG, hostOk, startMix, au, wheel: W, tally: Tally, get mixesNow() { return mixes; } };
 }

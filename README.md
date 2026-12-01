@@ -15,7 +15,7 @@ Most Quran players start a surah and play it to the end. Tilawa lets you choose 
 - **Hear more of the Quran.** Random passage and random surah bring up parts you don't usually hear. Random surah plays every surah in its range once before it repeats any.
 - **Understand while you listen.** The ayah being recited is on screen in Uthmani script, with the Somali or English translation. The Read view follows along, and you can tap any ayah to play from there.
 - **Hear different reciters.** Choose from 45 reciters, one for each mix or each surah, or a different one each time.
-- **Simple and private.** Free, with no ads, no account and no tracking. It opens in any phone's browser and can sit on the home screen like an app. The text works offline.
+- **Simple and private.** Free, with no ads, no account and no cookies; only an anonymous count of where it's used (you can switch it off). It opens in any phone's browser and can sit on the home screen like an app. The text works offline.
 
 ## What it does
 
@@ -123,12 +123,14 @@ Upload every file in this folder to a GitHub repository (or a folder of one), th
 
 ## Privacy and security
 
-No accounts, no tracking, no ads. Mixes and settings stay in your own browser. A Content Security Policy lets the page run only its own code and load audio only over HTTPS; the text and fonts come from this site.
+No accounts, no cookies, no ads. Mixes and settings stay in your own browser. A Content Security Policy lets the page run only its own code and load audio only over HTTPS; the text and fonts come from this site.
+
+**Anonymous counts.** To see roughly where in the world Tilawa is used, `tally.js` sends a short count to [GoatCounter](https://www.goatcounter.com) (open source, no cookies) when the app opens and when something starts playing. A count carries only a short name for what happened (for example `play/ruqyah`, `play/surah/67`, `play/mix/kahf`, `qari/alafasy`), a title, the page that linked to Tilawa, and the screen width; GoatCounter shows roughly where it came from, such as the country. There are no names, no IDs, and the names people give their own mixes are never sent (they count as `play/my-mix`). Nothing is sent when the browser asks sites not to track (Global Privacy Control), from a local or test copy, or after switching **Send anonymous counts** off in Info (ⓘ). No outside script is loaded: `tally.js` is part of this site and is shared with the other apps in this family.
 
 ## Tests
 
 - `node --test tests/engine.test.js tests/mp3.test.js`: the mix engine (orders, loop, basmala, juz, random ranges, shuffle bag, reciters, duas, resume, live order changes, audio sources, every text file) and the MP3 joiner.
-- `python3 tests/e2e.py http://127.0.0.1:8765 shots/`: the whole app in headless Chromium with simulated recitation servers, in every case: servers that allow downloading ahead, only the CDN allowing it, none allowing it, and missing files; plus the Qari wheel by mouse, keyboard and touch. Serve the folder first, e.g. `python3 -m http.server 8765`.
+- `python3 tests/e2e.py http://127.0.0.1:8765 shots/`: the whole app in headless Chromium with simulated recitation servers, in every case: servers that allow downloading ahead, only the CDN allowing it, none allowing it, and missing files; plus the Qari wheel by mouse, keyboard and touch, and the anonymous counts (what is sent, what never is, and the off switch). Serve the folder first, e.g. `python3 -m http.server 8765`.
 
 ## Known limits
 

@@ -424,8 +424,11 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
   <li>Recitations: <a href="https://everyayah.com" target="_blank" rel="noopener">EveryAyah.com</a>, with <a href="https://alquran.cloud/cdn" target="_blank" rel="noopener">Al Quran Cloud</a> as backup. Audio streams from them, not from this site.</li>
   <li>Arabic text: Uthmani text by Khaled Hosny (<a href="https://github.com/khaledhosny/quran-data" target="_blank" rel="noopener">quran-data</a>), on the Tanzil base. Font: Amiri Quran (SIL OFL).</li>
   <li>Translations: Somali by Mahmud Muhammad Abduh and English by Sahih International, through <a href="https://tanzil.net" target="_blank" rel="noopener">Tanzil</a> and the open <a href="https://github.com/fawazahmed0/quran-api" target="_blank" rel="noopener">quran-api</a> collection.</li>
-  <li>Your mixes and settings stay in this browser. No accounts, no tracking.</li>
+  <li>Your mixes and settings stay in this browser. No accounts, no cookies.</li>
  </ul>
+ <p class="cap">Anonymous counts</p>
+ <p>To see roughly where in the world Tilawa is listened to, it sends a short anonymous count when it opens and when something starts playing: what kind of play it is (for example the Ruqyah key, a surah number or a starter mix) and the Qari. The count goes to <a href="https://www.goatcounter.com" target="_blank" rel="noopener">GoatCounter</a>, an open-source counter that uses no cookies, gives you no ID and shows only roughly where a count came from, such as the country. Names you give your own mixes are never sent. If your browser asks sites not to track you, nothing is sent.</p>
+ <label class="chk"><input type="checkbox" id="optCount" checked>Send anonymous counts</label>
  <p class="cap">Back up your mixes</p>
  <p>Copy the code below and keep it somewhere safe. Paste it here on another phone to bring your mixes over.</p>
  <textarea id="bkText" aria-label="Mixes backup code" spellcheck="false"></textarea>
@@ -439,6 +442,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
 <script src="duas.js?v=3"></script>
 <script src="mp3.js?v=3"></script>
 <script src="engine.js?v=4"></script>
-<script src="app.js?v=6"></script>
+<script src="tally.js?v=1"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
