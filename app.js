@@ -16,7 +16,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem('tl.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('tl.' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const set = Object.assign({ rec: 'alafasy', lang: 'so', light: 'green', vol: 1, lite: false, basm: true, fs: 28, follow: true }, LS.get('set', {}));
+const set = Object.assign({ rec: 'alafasy', lang: 'so', light: 'green', vol: 1, lite: false, basm: true, fs: 28, follow: true, click: true }, LS.get('set', {}));
 if (!(REC[set.rec] || set.rec === 'rot')) set.rec = 'alafasy';
 if (!['so', 'en', 'both', 'off'].includes(set.lang)) set.lang = 'so';
 set.fs = clamp(+set.fs || 28, 18, 48); set.vol = clamp(+set.vol, 0, 1); if (isNaN(set.vol)) set.vol = 1;
@@ -620,7 +620,7 @@ const vol = $('#vol');
 /* ---------- sheets ---------- */
 let lastFocus = null;
 function openSheet(id) { lastFocus = document.activeElement; const s = $('#' + id); s.hidden = false; const f = s.querySelector('.js-close'); if (f) f.focus(); }
-function closeSheet(s) { s.hidden = true; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+function closeSheet(s) { if (s.id === 'shRec') wheelDone(); s.hidden = true; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
 $$('.sheet').forEach((s) => {
   s.addEventListener('click', (e) => { if (e.target === s || e.target.closest('.js-close')) closeSheet(s); });
 });
@@ -637,19 +637,127 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 
 /* reciter */
 const recOpts = (cur, first) => first + RECITERS.map((r) => `<option value="${r[0]}"${cur === r[0] ? ' selected' : ''}>${esc(r[1])}${r[2] !== 'Murattal' ? ' · ' + esc(r[2]) : ''}</option>`).join('');
+/* Qari wheel: the names scroll through a fixed band, clicking as each one passes. The name resting in
+   the band when the wheel stops is the reciter. Each row keeps a real radio button, so the keyboard
+   (arrow keys) and screen readers work as on any list of choices. */
+const wheel = $('#recList');
+const W = { rows: [], h: 48, cur: -1, raf: 0, settleT: 0, touch: false, armed: false, target: null, ac: null, buf: null, lastTick: 0, idleT: 0, ticks: 0 };
+const REDUCE = matchMedia('(prefers-reduced-motion: reduce)');
 function renderRecs() {
-  const row = (id, name, sub) => `<li><label><input type="radio" name="rec" value="${id}"${set.rec === id ? ' checked' : ''}><span><b>${esc(name)}</b><small>${esc(sub)}</small></span></label></li>`;
-  $('#recList').innerHTML = row('rot', 'A different reciter each time', 'Changes with every surah or passage') + RECITERS.map((r) => row(r[0], r[1], r[2])).join('');
-  $('#optLite').checked = set.lite; $('#optBasm').checked = set.basm;
+  const row = (id, name, sub) => `<li><label><input type="radio" name="rec" value="${id}"${set.rec === id ? ' checked' : ''}><b>${esc(name)}</b><small>${esc(sub)}</small></label></li>`;
+  wheel.innerHTML = row('rot', 'A different reciter each time', 'Changes with every surah or passage') + RECITERS.map((r) => row(r[0], r[1], r[2])).join('');
+  W.rows = [...wheel.children]; W.cur = -1; W.armed = false; W.target = null;
+  $('#optLite').checked = set.lite; $('#optBasm').checked = set.basm; $('#optClick').checked = set.click;
 }
-$('#kRec').addEventListener('click', () => { renderRecs(); openSheet('shRec'); const c = $('#recList input:checked'); if (c) c.closest('li').scrollIntoView({ block: 'center' }); });
-$('#recList').addEventListener('change', (e) => {
-  set.rec = e.target.value; saveSet();
+const wheelIdx = () => clamp(Math.round(wheel.scrollTop / W.h), 0, W.rows.length - 1);
+function wheelDraw() {
+  W.raf = 0;
+  const st = wheel.scrollTop, flat = REDUCE.matches;
+  W.rows.forEach((li, k) => {
+    const d = (k * W.h - st) / W.h, a = Math.abs(d), lab = li.firstChild;
+    if (a > 4) { if (!li.far) { li.far = true; lab.style.opacity = '0'; li.classList.remove('on'); } return; }
+    li.far = false;
+    lab.style.transform = flat ? '' : `perspective(420px) rotateX(${(-d * 21).toFixed(1)}deg) scale(${(1 - Math.min(a, 3) * 0.04).toFixed(3)})`;
+    lab.style.opacity = Math.max(0.15, 1 - a * 0.26).toFixed(2);
+    li.classList.toggle('on', a < 0.5);
+  });
+  const i = wheelIdx();
+  if (i !== W.cur) { if (W.cur >= 0) wheelTick(); W.cur = i; }
+}
+function clickReady() {                  // the click sound needs a tap before the browser lets it play
+  if (!set.click) return;
+  const C = window.AudioContext || window.webkitAudioContext;
+  if (!C) return;
+  try {
+    if (!W.ac) W.ac = new C();
+    if (W.ac.state !== 'running') W.ac.resume().catch(() => {});
+    clearTimeout(W.idleT); W.idleT = setTimeout(clickRest, 4000);
+  } catch (e) { W.ac = null; }
+}
+function clickRest() {                   // let the sound hardware go when the wheel is still, so the recitation has it to itself
+  clearTimeout(W.idleT);
+  if (W.ac && W.ac.state === 'running') W.ac.suspend().catch(() => {});
+}
+function wheelTick() {
+  if (!W.armed) return;
+  const now = performance.now();
+  if (now - W.lastTick < 28) return;     // a fast spin: one click per frame at most
+  W.lastTick = now; W.ticks++;
+  try { if (navigator.vibrate && !IOS) navigator.vibrate(4); } catch (e) {}
+  const ac = W.ac;
+  if (!set.click || !ac) return;
+  if (ac.state !== 'running') { ac.resume().catch(() => {}); return; }
+  if (!W.buf) {                          // a 20 ms burst of noise that dies away fast: a dry mechanical click
+    const n = Math.floor(ac.sampleRate * 0.02);
+    W.buf = ac.createBuffer(1, n, ac.sampleRate);
+    const d = W.buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 5);
+  }
+  const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = W.buf; f.type = 'bandpass'; f.frequency.value = 2700; f.Q.value = 2.5; g.gain.value = 1;
+  src.connect(f); f.connect(g); g.connect(ac.destination);
+  src.start();
+  clearTimeout(W.idleT); W.idleT = setTimeout(clickRest, 2500);
+}
+function wheelSettle() {                 // the wheel has stopped (and no finger is on it): take the name in the band
+  clearTimeout(W.settleT);
+  W.settleT = setTimeout(() => { if (!W.touch && W.armed) { commitRec(W.target != null ? W.target : wheelIdx()); W.target = null; } }, 200);
+}
+function wheelTo(i) {                    // roll row i into the band; it counts even if the sheet closes before it gets there
+  if (i < 0) return;
+  if (Math.abs(wheel.scrollTop - i * W.h) < 1) { W.target = null; commitRec(i); return; }
+  W.target = i;
+  wheel.scrollTo({ top: i * W.h, behavior: REDUCE.matches ? 'auto' : 'smooth' });
+}
+function wheelDone() {                   // the sheet is closing: whatever is in the band counts
+  clearTimeout(W.settleT);
+  if (W.armed && W.rows.length) commitRec(W.target != null ? W.target : wheelIdx());
+  W.armed = false; W.touch = false; W.target = null;
+  clickRest();
+}
+function commitRec(i) {
+  const inp = W.rows[i] && W.rows[i].querySelector('input');
+  if (!inp) return;
+  inp.checked = true;
+  if (inp.value !== set.rec) chooseRec(inp.value);
+}
+function chooseRec(id) {
+  set.rec = id; saveSet();
   const live = !!(S.eng && S.cur);
-  if (live) liveReciter(set.rec);
-  toast(set.rec === 'rot' ? 'A different reciter ' + (live ? 'from the next surah' : 'each time') : 'Reciter: ' + REC[set.rec].name);
+  if (live) liveReciter(id);
+  toast(id === 'rot' ? 'A different reciter ' + (live ? 'from the next surah' : 'each time') : 'Reciter: ' + REC[id].name);
   ui();
+}
+wheel.addEventListener('scroll', () => { if (!W.raf) W.raf = requestAnimationFrame(wheelDraw); wheelSettle(); }, { passive: true });
+wheel.addEventListener('scrollend', wheelSettle);
+const grab = () => { W.armed = true; W.target = null; clickReady(); };   // a finger or the mouse wheel takes over from any tap roll
+wheel.addEventListener('touchstart', () => { W.touch = true; grab(); }, { passive: true });
+const wheelUp = () => { W.touch = false; clickReady(); wheelSettle(); };
+wheel.addEventListener('touchend', wheelUp, { passive: true });
+wheel.addEventListener('touchcancel', wheelUp, { passive: true });
+wheel.addEventListener('pointerdown', grab);
+wheel.addEventListener('wheel', grab, { passive: true });
+wheel.addEventListener('keydown', () => { W.armed = true; clickReady(); });
+wheel.addEventListener('click', (e) => {   // tap a name: it rolls into the band
+  const li = e.target.closest('li');
+  if (!li) return;
+  e.preventDefault();
+  W.armed = true; clickReady();
+  wheelTo(W.rows.indexOf(li));
 });
+wheel.addEventListener('change', (e) => {  // arrow keys on the focused choice
+  W.armed = true;
+  wheelTo(W.rows.indexOf(e.target.closest('li')));
+});
+$('#kRec').addEventListener('click', () => {
+  clickReady();
+  renderRecs(); openSheet('shRec');
+  W.h = W.rows[0].offsetHeight || 48;
+  const i = Math.max(0, W.rows.findIndex((li) => li.querySelector('input').checked));
+  wheel.scrollTop = i * W.h;
+  wheelDraw();
+});
+$('#optClick').addEventListener('change', (e) => { set.click = e.target.checked; saveSet(); if (set.click) clickReady(); else clickRest(); });
 function liveReciter(id) {               // switch reciter mid-play: the ayah playing now starts again in the new voice
   S.eng.setLiveRec(id);
   if (id === 'rot') return;              // rotation starts with the next item
@@ -956,5 +1064,5 @@ show({ '#surahs': 'vSurah', '#mixes': 'vMix', '#read': 'vRead' }[location.hash] 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1'))
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 /* for the automated tests only: read-only view of the player state */
-if (TEST) window.__tl = { S, mixes, set, log: LOG, hostOk, startMix, au, get mixesNow() { return mixes; } };
+if (TEST) window.__tl = { S, mixes, set, log: LOG, hostOk, startMix, au, wheel: W, get mixesNow() { return mixes; } };
 }
