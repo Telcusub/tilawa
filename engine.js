@@ -163,7 +163,7 @@
       this.lastRot = '';
       this.reset();
     }
-    reset() { this.playIdx = -1; this.cycle = 0; this.plan = this.makePlan(); this.pi = 0; this.tracks = []; this.ti = 0; this.done = false; this.buf = null; this.curItem = -1; this.lastItem = -1; }
+    reset() { this.liveRec = ''; this.playIdx = -1; this.cycle = 0; this.plan = this.makePlan(); this.pi = 0; this.tracks = []; this.ti = 0; this.done = false; this.buf = null; this.curItem = -1; this.lastItem = -1; }
     makePlan() {
       const n = this.mix.items.length, idx = [...Array(n).keys()];
       switch (this.mix.order) {
@@ -178,8 +178,9 @@
       }
     }
     pickRec(it) {
-      if (it.rec && REC[it.rec]) return it.rec;
-      if ((this.mix.rec || this.defRec()) === 'rot') {   // a different reciter for each item
+      if (this.liveRec && this.liveRec !== 'rot') return this.liveRec;
+      if (!this.liveRec && it.rec && REC[it.rec]) return it.rec;
+      if ((this.liveRec || this.mix.rec || this.defRec()) === 'rot') {   // a different reciter for each item
         const pool = this.pool.filter((id) => id !== this.lastRot);
         this.lastRot = pool[Math.floor(this.rng() * pool.length)] || this.pool[0];
         return this.lastRot;
@@ -269,6 +270,14 @@
       this.done = false;
     }
     setLoop(on) { this.mix.loop = !!on; if (on) this.done = false; }
+    /* Reciter changed while playing: from now on it wins over the mix's and the items' own reciters
+       (until the mix is started again). Tracks not handed out yet switch too. */
+    setLiveRec(id) {
+      if (id !== 'rot' && !REC[id]) return;
+      this.liveRec = id;
+      if (id !== 'rot') for (let k = this.ti; k < this.tracks.length; k++) if (!this.tracks[k].d) this.tracks[k].rec = id;
+      if (this.buf && !this.buf.d && id !== 'rot') this.buf.rec = id;
+    }
     skipItem() {                       // drop what is left of the current item; the next track starts the next item
       if (this.buf && this.buf.first) return;   // already looking at the start of the next item
       this.buf = null; this.ti = this.tracks.length;

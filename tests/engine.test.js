@@ -229,3 +229,21 @@ test('itemSt marks the point just after an item started, and load() goes back to
   const st2 = eng.save(); st2.plan.push(99);                 // save() is a copy, not a live reference
   assert.notEqual(eng.plan.length, st2.plan.length);
 });
+
+test('a reciter picked while playing wins from the next track on, over the mix and item reciters', () => {
+  const eng = new TL.Engine({ items: [{ k: 'r', s: 112, a: 1, b: 4 }, { k: 'r', s: 113, a: 1, b: 2, rec: 'minshawi' }, { k: 'd', d: 86 }], rec: 'maher' }, { rec: () => 'alafasy', basmala: false });
+  const a = take(eng, 2);
+  assert.ok(a.every((t) => t.rec === 'maher'));
+  eng.setLiveRec('ayyub');
+  const rest = all(eng);
+  assert.deepEqual(rest.map((t) => (t.d ? 'd' : t.rec)), ['ayyub', 'ayyub', 'ayyub', 'ayyub', 'd']);
+  const again = new TL.Engine({ items: [{ k: 's', s: 112 }] }, { rec: () => 'alafasy' });
+  assert.equal(again.next().rec, 'alafasy');          // a fresh start forgets the live choice
+  const rot = new TL.Engine({ items: [112, 113, 114].map((s) => ({ k: 's', s })) }, { rng: seeded(4), rec: () => 'alafasy', basmala: false });
+  take(rot, 2); rot.setLiveRec('rot');
+  const r = all(rot);
+  assert.ok(r.slice(0, 2).every((t) => t.rec === 'alafasy'));   // the surah playing keeps its reciter…
+  assert.ok(r.filter((t) => t.s === 113).every((t) => t.rec !== 'alafasy' && t.rec === r.find((x) => x.s === 113).rec));   // …then a new one per surah
+  eng.setLiveRec('nobody');
+  assert.equal(eng.liveRec, 'ayyub');
+});

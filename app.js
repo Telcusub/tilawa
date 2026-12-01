@@ -201,13 +201,14 @@ function playAu() {
     if (e && e.name === 'NotAllowedError') { S.want = false; S.swapping = false; setStatus('Tap play'); nudge(true); ui(); }
   });
 }
+function saveLast() { const t = S.cur; if (S.mix && t) LS.set('last', { mix: S.mix, st: t.st, s: t.s, a: t.a, d: t.d || 0, rec: t.rec }); }
 const endOfSurah = (t) => !!t && !t.d && t.a > 0 && t.a === t.segEnd;
 function setTrack(i) {
   if (i === S.hi && S.cur === S.hist[i]) return;
   S.hi = i; S.cur = S.hist[i];
   const t = S.cur;
   if (TEST) LOG.push(t.d ? 'd' + t.d : t.s + ':' + t.a);
-  if (S.mix) LS.set('last', { mix: S.mix, st: t.st, s: t.s, a: t.a, d: t.d || 0, rec: t.rec });
+  saveLast();
   ui(); renderAyah(); markRead(true); mediaMeta();
   trimHist();
 }
@@ -609,7 +610,7 @@ $('#kRuq').addEventListener('click', () => {
 const vol = $('#vol');
 {
   au.volume = 0.5;
-  const canVol = Math.abs(au.volume - 0.5) < 0.01;   // phones that only use their own volume buttons ignore this
+  const canVol = !IOS && Math.abs(au.volume - 0.5) < 0.01;   // iPhone and iPad only use their own volume buttons
   au.volume = set.vol;
   $('#volrow').hidden = !canVol;
   vol.value = set.vol; vol.style.setProperty('--p', set.vol * 100 + '%');
@@ -644,9 +645,20 @@ function renderRecs() {
 $('#kRec').addEventListener('click', () => { renderRecs(); openSheet('shRec'); const c = $('#recList input:checked'); if (c) c.closest('li').scrollIntoView({ block: 'center' }); });
 $('#recList').addEventListener('change', (e) => {
   set.rec = e.target.value; saveSet();
-  toast(set.rec === 'rot' ? 'A different reciter each time' : 'Reciter: ' + REC[set.rec].name + ' (from the next surah or item)');
+  const live = !!(S.eng && S.cur);
+  if (live) liveReciter(set.rec);
+  toast(set.rec === 'rot' ? 'A different reciter ' + (live ? 'from the next surah' : 'each time') : 'Reciter: ' + REC[set.rec].name);
   ui();
 });
+function liveReciter(id) {               // switch reciter mid-play: the ayah playing now starts again in the new voice
+  S.eng.setLiveRec(id);
+  if (id === 'rot') return;              // rotation starts with the next item
+  for (let i = Math.max(0, S.hi); i < S.hist.length; i++) if (!S.hist[i].d) S.hist[i].rec = id;
+  dropNext();
+  if (S.cur.d) { if (S.ch) prepareNext(); return; }   // a dua is playing: the change shows from the next ayah
+  playChunk(directChunk(S.hi));
+  saveLast(); mediaMeta();
+}
 $('#optLite').addEventListener('change', (e) => { set.lite = e.target.checked; saveSet(); });
 $('#optBasm').addEventListener('change', (e) => { set.basm = e.target.checked; saveSet(); if (S.eng) S.eng.basmala = set.basm; });
 $('#optLite').addEventListener('change', () => { if (S.ch) { dropNext(); prepareNext(); } });
