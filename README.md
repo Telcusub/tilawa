@@ -5,6 +5,17 @@ World Radio's sister app: the same 1980s Japanese receiver look, tuned to recita
 
 Open the app: https://telcusub.github.io/tilawa/
 
+## Why Tilawa
+
+Most Quran players start a surah and play it to the end. Tilawa lets you choose what you hear and in what order.
+
+- **Hear the surahs you choose, together.** Put the surahs you like to listen to together, such as As-Saffat, Qaf and Al-Mulk, into one mix and start them with one tap. No more picking the next surah by hand.
+- **Revise what you have memorized.** Play a random ayah from a juz you know, pause, recite the next ayahs yourself, then press Next. Or loop a short range of ayahs until it stays with you.
+- **Hear more of the Quran.** Random passage and random surah bring up parts you don't usually hear. Random surah plays every surah in its range once before it repeats any.
+- **Understand while you listen.** The ayah being recited is on screen in Uthmani script, with the Somali or English translation. The Read view follows along, and you can tap any ayah to play from there.
+- **Hear different reciters.** Choose from 45 reciters, one for each mix or each surah, or a different one each time.
+- **Simple and private.** Free, with no ads, no account and no tracking. It opens in any phone's browser and can sit on the home screen like an app. The text works offline.
+
 ## What it does
 
 - **Mixes**: put together surahs, ayah ranges, a juz, or random picks, in any order. Example: *As-Saffat ⇄ Qaf* plays As-Saffat then Qaf, then Qaf then As-Saffat, and loops.
