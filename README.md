@@ -16,6 +16,42 @@ Open the app: https://telcusub.github.io/tilawa/
 - Basmala before each surah (not Al-Fatiha or At-Tawbah), sleep timer (15 to 90 minutes, or end of surah), lock-screen and headset controls, carry on where you stopped, backup code for your mixes.
 - Installable on the home screen; the app and every surah text you have opened work offline. Audio needs a connection.
 
+## How to make your own mix
+
+Pick any surahs, ayahs or juz and play them in the order you want. Example: **As-Saffat, then Qaf, then Al-Mulk**.
+
+1. Tap **Mixes** in the bottom bar, then **+ New mix**.
+2. **Name**: type `Saffat · Qaf · Mulk`.
+3. Under **Add**, keep **Surah** selected, then:
+   - pick **37. As-Saffat** and tap **+ Add this surah**
+   - pick **50. Qaf** and tap **+ Add this surah**
+   - pick **67. Al-Mulk** and tap **+ Add this surah**
+4. **What plays** now lists 1. As-Saffat, 2. Qaf, 3. Al-Mulk. Use ↑ ↓ to change the order and ✕ to remove one.
+5. **Order**: tap **In order** to play 37 → 50 → 67. The line under the buttons spells out exactly what will play.
+6. Optional: tick **Loop** to keep repeating it, and choose a **Reciter** for the whole mix. Each surah also has its own reciter menu, so As-Saffat can be Alafasy and Al-Mulk can be Minshawi.
+7. Tap **▶ Save and play**.
+
+**Other orders** (step 5):
+
+| Order | Plays |
+|---|---|
+| In order | As-Saffat → Qaf → Al-Mulk |
+| Vice versa | Al-Mulk → Qaf → As-Saffat |
+| Both ways | As-Saffat → Qaf → Al-Mulk, then Al-Mulk → Qaf → As-Saffat |
+| Shuffle | A new random order each time round |
+
+**More ways to mix**
+
+- **Part of a surah**: tap **Ayahs** instead of Surah, e.g. Al-Mulk ayahs 1–10, or Al-Baqarah 255 for Ayat al-Kursi.
+- **A whole juz**: tap **Juz**.
+- **Random picks**: tap **Random** to add, for example, a random surah from Juz Amma at the end of your mix.
+- **From the Surahs list**: tap **+** next to any surah to add it to a mix you already have.
+- **Change it later**: in **Mixes**, tap the pencil next to the mix.
+
+**Put a mix on a preset button**: the player's buttons P1 to P8 are your first eight mixes. A new mix goes to the bottom of the list; in **Mixes**, tap **↑** next to it until it is in the top eight.
+
+**Keep your mixes safe**: **Info** on the player gives you a backup code. Copy it somewhere safe, and paste it into Info on another phone to bring your mixes over.
+
 ## Put it online (GitHub Pages)
 
 Upload every file in this folder to a GitHub repository (or a folder of one), then **Settings → Pages → Deploy from a branch → main / root**. No build step.
