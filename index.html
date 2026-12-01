@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src https:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#070708">
+<script src="boot.js?v=1"></script>
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Tilawa">
+<meta name="application-name" content="Tilawa">
+<meta name="description" content="Quran mix player: random ayahs, random surahs and your own mixes, from 40+ reciters.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Tilawa · Quran mix player</title>
+<link rel="preload" href="fonts/share-tech-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/amiri-quran-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:'Chakra Petch';font-style:normal;font-display:swap;font-weight:500;src:url(fonts/chakra-petch-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Chakra Petch';font-style:normal;font-display:swap;font-weight:600;src:url(fonts/chakra-petch-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Chakra Petch';font-style:normal;font-display:swap;font-weight:700;src:url(fonts/chakra-petch-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Share Tech Mono';font-style:normal;font-display:swap;font-weight:400;src:url(fonts/share-tech-mono-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Audiowide;font-style:normal;font-display:swap;font-weight:400;src:url(fonts/audiowide-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Amiri Quran';font-style:normal;font-display:swap;font-weight:400;src:url(fonts/amiri-quran-arabic-400-normal.woff2) format('woff2')}
+/* VOICE: World Radio's sister set: the same 1980s Japanese receiver, tuned to recitation; calm, made for long listening
+   IDEA: a Quran "tape deck": the backlit LCD shows surah:ayah on segment digits and a needle that travels through the surah
+   PICTURE: the LCD on top, then a dark mushaf window with the ayah being recited (Arabic + Somali or English)
+   COLOUR and TYPE: black chassis, lime or amber backlight, orange accents; Share Tech Mono on the LCD, Chakra Petch labels, Audiowide nameplate, Amiri Quran for the text
+   LAYOUT: LCD, mushaf window, nameplate row, transport keys, 8 mix presets, function keys; Surahs, Mixes and Read views behind the bottom bar */
+:root{--bg:#070708;--chassis:#111113;--panel:#141417;--edge:#232327;--txt:#ece8e0;--mute:#9a968e;--orange:#ff7a1a;--paper:#efe7d4;
+ --lcd-bg:radial-gradient(120% 90% at 40% 15%,#e6ff92,#c5f058 45%,#a3d437 95%);--ink:#16240a;--glow:#b9ff3d;--halo:rgb(185 255 61/.16);--chip-ink:#10160a;--fs:28px}
+:root[data-light=amber]{--lcd-bg:radial-gradient(120% 90% at 40% 15%,#ffdc92,#f8b648 45%,#e0901d 95%);--ink:#2b1700;--glow:#ffa33a;--halo:rgb(255 163 58/.18);--chip-ink:#2b1700}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{color-scheme:dark;-webkit-text-size-adjust:100%;background:var(--bg);height:100%}
+body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:radial-gradient(140% 640px at 50% 0%,#1d1d21,var(--bg) 70%) no-repeat,var(--bg);color:var(--txt);font:16px/1.5 'Chakra Petch',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+a{color:var(--glow)}
+svg{display:block}
+
+/* app shell: one screen, the views scroll inside */
+.app{position:fixed;left:0;right:0;top:0;height:100vh;height:100dvh;display:flex;flex-direction:column}
+.view{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.fit{width:100%;max-width:620px;margin:0 auto;display:flex;flex-direction:column;gap:12px;padding:12px max(3vw,10px) 14px}
+
+/* backlit LCD */
+.case{border-radius:24px;padding:6px;background:#050505;box-shadow:0 0 0 1px var(--edge),0 0 38px var(--halo)}
+.lcd{position:relative;border-radius:19px;padding:11px 14px 6px;background:var(--lcd-bg);color:var(--ink);font-family:'Share Tech Mono',ui-monospace,monospace;text-transform:uppercase;box-shadow:inset 0 0 26px rgb(0 0 0/.28),inset 0 2px 0 rgb(255 255 255/.35);overflow:hidden}
+.lr{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px;letter-spacing:.05em;white-space:nowrap}
+.lr>span{overflow:hidden;text-overflow:ellipsis}
+.lr>span+span{flex:none;max-width:55%}
+.lamp{display:flex;align-items:center;gap:6px;flex:none}.lamp i{width:8px;height:8px;border-radius:50%;background:var(--ink);opacity:.15}.lamp.on i{opacity:1}
+.mq{overflow:hidden;white-space:nowrap;font-size:clamp(21px,6.2vw,28px);line-height:1.25;margin-top:3px;text-transform:none}
+.mqi{display:inline-block}
+.mqi.run{animation:mq var(--mqt,18s) linear infinite}
+.idle .mqi.run{animation-play-state:paused}
+@keyframes mq{to{transform:translateX(-50%)}}
+.readout{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 4px}
+.digits{--w:30px;--h:54px;--t:6px;display:flex;align-items:center;gap:6px;transform:skewX(-7deg);padding-left:4px}
+.dg{position:relative;width:var(--w);height:var(--h);flex:none}
+.sg{position:absolute;background:var(--ink);opacity:.1}.sg.on{opacity:1}
+.sh{clip-path:polygon(22% 0,78% 0,100% 50%,78% 100%,22% 100%,0 50%);width:calc(var(--w) - var(--t) - 2px);height:var(--t);left:calc(var(--t)/2 + 1px)}
+.sv{clip-path:polygon(50% 0,100% 11%,100% 89%,50% 100%,0 89%,0 11%);width:var(--t);height:calc(var(--h)/2 - var(--t))}
+.s-a{top:0}.s-g{top:calc((var(--h) - var(--t))/2)}.s-d{top:calc(var(--h) - var(--t))}
+.s-f{left:0;top:calc(var(--t)/2)}.s-b{right:0;top:calc(var(--t)/2)}.s-e{left:0;top:calc(var(--h)/2 + 2px)}.s-c{right:0;top:calc(var(--h)/2 + 2px)}
+.colon{display:flex;flex-direction:column;gap:16px;flex:none}.colon b{width:7px;height:7px;border-radius:50%;background:var(--ink)}
+.rside{display:grid;justify-items:end;gap:2px;font-size:12px;letter-spacing:.05em;text-align:right;white-space:nowrap}
+.rside b{font-weight:400;font-size:17px}
+.sig{display:flex;align-items:center;gap:8px}
+.eq{display:inline-flex;align-items:flex-end;gap:2px;height:11px}.eq b{width:3px;background:var(--ink);height:30%}
+.sig.on .eq b{animation:eq 1s ease-in-out infinite alternate}.sig.on .eq b:nth-child(2){animation-delay:-.4s}.sig.on .eq b:nth-child(3){animation-delay:-.7s}.sig.on .eq b:nth-child(4){animation-delay:-.2s}
+@keyframes eq{to{height:100%}}
+.tune{position:relative;height:34px;margin-top:6px;border-top:1px solid rgb(0 0 0/.22)}
+.tune svg{position:absolute;inset:0;width:100%;height:100%;color:var(--ink)}
+.needle{position:absolute;top:3px;bottom:2px;left:0;width:3px;margin-left:-1.5px;border-radius:2px;background:#e8500c;box-shadow:0 0 6px rgb(232 80 12/.7);transition:left .9s cubic-bezier(.3,.7,.2,1),opacity .3s}
+.needle.lost{opacity:.3}
+
+/* mushaf window */
+.mushaf{position:relative;border-radius:20px;padding:14px 16px 12px;background:linear-gradient(180deg,#151518,#0d0d0f);box-shadow:inset 0 0 0 1px var(--edge),inset 0 1px 0 rgb(255 255 255/.06);min-height:150px;display:flex;flex-direction:column;justify-content:center;gap:10px}
+.ar{font-family:'Amiri Quran','Amiri','Scheherazade New','Noto Naskh Arabic',serif;direction:rtl;text-align:center;font-size:var(--fs);line-height:2.05;color:var(--paper);text-transform:none;margin:0;overflow-wrap:break-word}
+.ar .n{color:var(--orange);font-size:.9em;white-space:nowrap}
+.tr{margin:0;text-align:center;font-size:15.5px;line-height:1.55;color:#bdb8ad;max-width:62ch;align-self:center}
+.mushaf .ar{max-height:46vh;overflow-y:auto}
+.mhead{display:flex;justify-content:space-between;align-items:center;gap:8px;font:600 11px/1.2 'Chakra Petch',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.mhead b{color:var(--orange);font-weight:600}
+.empty-hint{margin:0;text-align:center;color:var(--mute);font-size:15px}
+
+/* nameplate, keys, presets */
+.prow{display:flex;align-items:center;gap:10px}
+.plate{border:0;padding:9px 15px;border-radius:11px;color:var(--orange);font:15px/1 Audiowide,'Chakra Petch',sans-serif;letter-spacing:.1em;background:linear-gradient(180deg,#27272b,#131315);text-shadow:0 0 8px rgb(255 122 26/.9),0 0 18px rgb(255 122 26/.5);
+ box-shadow:inset 0 1px 0 rgb(255 255 255/.12),0 0 0 1.5px rgb(255 122 26/.6),0 0 18px rgb(255 122 26/.35),0 4px 0 #000;position:relative;isolation:isolate}
+.plate::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 0 1.5px rgb(255 122 26/.95),0 0 28px rgb(255 122 26/.55);opacity:0;will-change:opacity;animation:plate 3.2s ease-in-out infinite}
+@keyframes plate{50%{opacity:1}}
+.plate:active{transform:translateY(2px)}
+.model{font:13px Audiowide,sans-serif;color:#d9d6cf}
+.prow .key:first-of-type{margin-left:auto}
+.key{border:0;border-radius:14px;display:grid;place-items:center;color:var(--glow);background:linear-gradient(180deg,#2c2c31,#151518);
+ box-shadow:inset 0 1px 0 rgb(255 255 255/.13),inset 0 -2px 0 rgb(0 0 0/.55),0 4px 0 #000,0 8px 14px rgb(0 0 0/.6);transition:transform .08s,box-shadow .08s}
+.key svg{filter:drop-shadow(0 0 5px var(--glow))}
+.key:active{transform:translateY(3px);box-shadow:inset 0 1px 0 rgb(255 255 255/.08),0 1px 0 #000}
+.key.sm{width:48px;height:42px;border-radius:12px}
+.key.lit{outline:2px solid var(--orange);outline-offset:-2px}
+.key .tx{font:15px/1 'Share Tech Mono',monospace;letter-spacing:.04em;text-shadow:0 0 6px var(--glow)}
+.deck,.fns{border-radius:20px;padding:12px 10px 10px;background:var(--chassis);box-shadow:inset 0 0 0 1px var(--edge);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.deck .key{width:100%;height:54px}
+.fns .key{width:100%;height:46px}
+.lbl{display:block;font:600 10px/1 'Chakra Petch',sans-serif;letter-spacing:.14em;color:var(--mute);text-align:center;margin-top:8px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pre{position:relative;height:60px;padding:8px 10px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;text-align:left;color:var(--txt)}
+.pre .n{font:15px/1 'Share Tech Mono',monospace;color:var(--glow);text-shadow:0 0 6px var(--glow)}
+.pre .nm{font-size:11.5px;font-weight:600;line-height:1.2;color:#d9d6cf;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.pre.empty .nm{color:var(--mute);font-weight:500}
+.pre i{position:absolute;top:9px;right:9px;width:6px;height:6px;border-radius:50%;background:#2e2e33}
+.pre.cur i{background:var(--orange);box-shadow:0 0 6px var(--orange)}
+.volrow{display:flex;align-items:center;gap:12px;padding:0 4px}
+.volrow .lbl{margin:0;flex:none}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;width:100%;height:30px;--p:100%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--glow) var(--p),#2a2a2e var(--p));box-shadow:0 0 8px var(--halo)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:26px;margin-top:-11px;border-radius:5px;background:linear-gradient(90deg,#9aa0a4,#f2f3f4 45%,#8b9195);box-shadow:0 2px 4px rgb(0 0 0/.7)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#2a2a2e}
+input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:var(--glow)}
+input[type=range]::-moz-range-thumb{width:18px;height:26px;border:0;border-radius:5px;background:linear-gradient(90deg,#9aa0a4,#f2f3f4 45%,#8b9195)}
+.js-play.nudge{outline:2px solid var(--orange);outline-offset:2px;animation:nudge 1.6s ease-in-out infinite}
+@keyframes nudge{50%{outline-color:rgb(255 122 26/.25)}}
+
+/* lists, fields, chips */
+.bhead{max-width:1180px;margin:0 auto;padding:12px max(3vw,10px) 0}
+.bbody{max-width:1180px;margin:0 auto;padding:2px max(3vw,10px) 24px}
+.vt{margin:2px 0 10px;font:18px Audiowide,sans-serif;color:var(--orange);text-shadow:0 0 8px rgb(255 122 26/.5);letter-spacing:.04em}
+.bar{display:flex;gap:8px;align-items:center}
+input[type=search],input[type=text],input[type=number],select,textarea{width:100%;min-height:48px;padding:0 14px;border:0;border-radius:14px;background:#0c0c0e;color:var(--txt);font-size:16px;box-shadow:inset 0 2px 6px rgb(0 0 0/.8),0 0 0 1px var(--edge)}
+textarea{padding:10px 12px;min-height:110px;font:13px 'Share Tech Mono',monospace;word-break:break-all}
+input::placeholder,textarea::placeholder{color:#7d7a74}
+select{-webkit-appearance:none;appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239a968e' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+.btn{flex:none;min-height:48px;padding:0 18px;border:0;border-radius:14px;color:var(--glow);font-weight:700;font-size:15px;background:linear-gradient(180deg,#2c2c31,#151518);box-shadow:inset 0 1px 0 rgb(255 255 255/.12),0 3px 0 #000;text-shadow:0 0 6px var(--halo)}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 #000}
+.btn.ghost{color:var(--txt);text-shadow:none}
+.btn.warn{color:#ff8d6b}
+.btn.sm{min-height:40px;padding:0 14px;font-size:14px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 2px 12px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips.wrap{flex-wrap:wrap;overflow:visible;padding:4px 0 6px}
+.chip{flex:none;min-height:40px;padding:0 15px;border:0;border-radius:999px;font-weight:600;font-size:14px;white-space:nowrap;color:#d9d6cf;background:linear-gradient(180deg,#26262b,#141416);box-shadow:inset 0 1px 0 rgb(255 255 255/.1),0 2px 0 #000}
+.chip[aria-pressed=true]{color:var(--chip-ink);background:var(--glow);box-shadow:0 0 14px var(--halo)}
+.count{margin:4px 0 8px;color:var(--mute);font-size:14px}
+.list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:8px 14px}
+.row{display:flex;align-items:center;border-radius:18px;background:var(--panel);box-shadow:inset 0 1px 0 rgb(255 255 255/.05),0 0 0 1px var(--edge);padding-right:4px}
+.row.on{box-shadow:0 0 0 1.5px var(--orange),0 0 18px rgb(255 122 26/.18)}
+.hit{flex:1;display:flex;align-items:center;gap:12px;min-height:72px;padding:10px 4px 10px 12px;border:0;background:none;text-align:left}
+.badge{flex:none;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:#1f1f23;color:var(--glow);font:16px 'Share Tech Mono',monospace;text-shadow:0 0 6px var(--glow);box-shadow:inset 0 0 0 1px #2c2c31}
+.row.on .badge{background:var(--glow);color:var(--chip-ink);text-shadow:none}
+.tx{flex:1;display:grid}
+.tx b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tx small{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arn{flex:none;font-family:'Amiri Quran',serif;font-size:20px;color:var(--paper);direction:rtl;padding:0 6px;line-height:1.6}
+.ib{flex:none;width:44px;height:44px;border:0;background:none;color:var(--mute);display:grid;place-items:center;border-radius:50%}
+.ib:active{background:#1f1f23}
+.ib.go{color:var(--glow)}
+.hint{margin:6px 0;font-size:13px;color:var(--mute);max-width:80ch}
+.foot{margin:26px 0 0;padding-top:16px;border-top:1px solid var(--edge);font-size:13px;color:var(--mute);max-width:75ch}
+
+/* read view */
+.rhead{display:flex;gap:8px;align-items:center}
+.rhead select{flex:1}
+.rtools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 4px}
+.rtools .chk{margin-left:auto}
+.basm{font-family:'Amiri Quran',serif;text-align:center;font-size:calc(var(--fs) * .95);color:var(--paper);margin:14px 0 6px;direction:rtl}
+.ayl{list-style:none;margin:0 auto;padding:0;display:grid;gap:8px;max-width:820px}
+.ay{border-radius:16px;background:var(--panel);box-shadow:0 0 0 1px var(--edge);padding:6px 12px 12px;cursor:pointer}
+.ay.on{box-shadow:0 0 0 1.5px var(--orange),0 0 18px rgb(255 122 26/.2);background:#19191c}
+.ay .tr{text-align:start;font-size:15px}
+.ay .ar{text-align:right}
+.aymeta{display:flex;justify-content:space-between;align-items:center;font:600 11px/1 'Chakra Petch',sans-serif;letter-spacing:.12em;color:var(--mute);text-transform:uppercase;min-height:30px}
+.aymeta b{color:var(--glow);font-weight:600}
+
+/* sheets */
+.sheet{position:fixed;inset:0;z-index:7;background:rgb(0 0 0/.6);display:flex;align-items:flex-end;justify-content:center}
+.sheet-in{width:100%;max-width:620px;max-height:88dvh;overflow:auto;background:linear-gradient(180deg,#1c1c20,#0e0e10);border-radius:22px 22px 0 0;padding:0 16px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgb(0 0 0/.6),inset 0 1px 0 rgb(255 255 255/.1)}
+.sh-head{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 -16px 6px;padding:16px 16px 10px;background:#1c1c20;border-radius:22px 22px 0 0}
+.sh-head b{font:16px Audiowide,sans-serif;color:var(--orange);text-shadow:0 0 8px rgb(255 122 26/.6)}
+.cap{margin:16px 0 8px;font:600 11px/1.2 'Chakra Petch',sans-serif;letter-spacing:.16em;color:#a9a59d;text-transform:uppercase}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}
+.chk input{width:20px;height:20px;accent-color:var(--glow);flex:none}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.grid3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+.f{display:grid;gap:4px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.f input,.f select{text-transform:none;letter-spacing:0;font-weight:500;color:var(--txt)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.items{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;padding:8px 6px 8px 12px;border-radius:14px;background:#141417;box-shadow:0 0 0 1px var(--edge)}
+.it b{font-weight:600;font-size:15px;overflow-wrap:anywhere}
+.it select{min-height:38px;font-size:14px;border-radius:10px;grid-column:1/-1}
+.it .ops{display:flex}
+.it .ib{width:40px;height:40px}
+.addf{display:grid;gap:8px;margin-top:8px}
+.rl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.rl label{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 12px;border-radius:14px;background:#141417;box-shadow:0 0 0 1px var(--edge)}
+.rl input{width:20px;height:20px;accent-color:var(--glow);flex:none}
+.rl span{display:grid}.rl small{color:var(--mute);font-size:13px}
+.rl label:has(input:checked){box-shadow:0 0 0 1.5px var(--glow)}
+.about p{margin:8px 0;font-size:14px;color:#cfcbc2}
+.about ul{margin:6px 0;padding-left:20px;font-size:14px;color:#cfcbc2}
+
+/* mini player */
+.dock{flex:none;display:flex;align-items:center;gap:8px;padding:8px max(3vw,10px);background:linear-gradient(180deg,#1d1d21,#111113);box-shadow:inset 0 1px 0 rgb(255 255 255/.08),0 -6px 18px rgb(0 0 0/.5)}
+.dtx{flex:1;display:grid;padding:5px 10px;border:0;border-radius:10px;background:var(--lcd-bg);color:var(--ink);font-family:'Share Tech Mono',monospace;text-transform:uppercase;text-align:left;box-shadow:inset 0 0 10px rgb(0 0 0/.25)}
+.dtx b{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;line-height:1.2}
+.dtx small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock .key{width:44px;height:44px;border-radius:12px}
+.navbar{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px max(2vw,8px) calc(6px + env(safe-area-inset-bottom));background:linear-gradient(180deg,#151518,#0a0a0b);box-shadow:0 -1px 0 var(--edge)}
+.nav{border:0;background:none;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:50px;padding:4px 0;border-radius:12px;font:600 10px/1 'Chakra Petch',sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.nav svg{width:20px;height:20px}
+.nav[aria-current=true]{color:var(--glow);text-shadow:0 0 8px var(--glow);background:linear-gradient(180deg,#232327,#121214);box-shadow:inset 0 0 0 1.5px var(--glow),0 0 12px var(--halo)}
+.nav[aria-current=true] svg{filter:drop-shadow(0 0 5px var(--glow))}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));z-index:9;transform:translateX(-50%);max-width:min(92vw,480px);padding:10px 16px;border-radius:12px;background:var(--lcd-bg);color:var(--ink);font:14px 'Share Tech Mono',monospace;text-transform:uppercase;box-shadow:0 8px 24px rgb(0 0 0/.5),0 0 24px var(--halo);opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.show{opacity:1}
+
+@media (min-width:430px){.digits{--w:36px;--h:64px;--t:7px}.colon{gap:20px}}
+@media (max-width:370px){.digits{--w:26px;--h:48px;--t:5px;gap:5px}.lbl{letter-spacing:.08em}.prow .model{display:none}}
+@media (min-width:1000px){
+ .playwrap{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:24px;max-width:1240px;margin:0 auto;align-items:start}
+ .playwrap .fit{margin:0}
+ .side{position:sticky;top:12px;padding:12px 0}
+ .side .mushaf{min-height:440px;padding:28px 32px}
+ .side .mushaf .ar{max-height:62vh;font-size:calc(var(--fs) * 1.35)}
+ .side .mushaf .tr{font-size:17px}
+ .fit>.mushaf{display:none}
+}
+@media (max-width:999px){.side{display:none}}
+@media (prefers-reduced-motion:reduce){.mqi.run,.plate::after,.sig.on .eq b,.js-play.nudge{animation:none}.needle{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+ <section class="view" id="vPlay" aria-label="Player">
+  <div class="playwrap">
+  <div class="fit">
+   <div class="case">
+    <div class="lcd idle" id="lcd">
+     <div class="lr"><span>Tilawa · <span id="lMix">No mix</span></span><span class="lamp" id="lamp"><i></i>Play</span></div>
+     <div class="mq" id="mq"><div class="mqi" id="lName">Quran mix player</div></div>
+     <div class="lr"><span id="lRec">Mishary Rashid Alafasy</span><span id="lMode"></span></div>
+     <div class="readout" aria-hidden="true">
+      <div class="digits" id="digits"></div>
+      <div class="rside"><span id="lOf">Surah : Ayah</span><b id="lJuz"></b></div>
+     </div>
+     <div class="lr"><span class="sig" id="lStat" aria-live="polite"><span class="eq" aria-hidden="true"><b></b><b></b><b></b><b></b></span><span id="lStatT">Ready</span></span><span id="lInfo"></span></div>
+     <div class="tune" aria-hidden="true"><svg id="dial"></svg><div class="needle lost" id="needle"></div></div>
+    </div>
+   </div>
+   <div class="mushaf" id="mushaf"><p class="empty-hint">Tap a preset below, or press play.</p></div>
+   <div class="prow">
+    <button class="plate" id="home" aria-label="Tilawa: show the current ayah">TILAWA</button>
+    <span class="model">TL-87</span>
+    <button class="key sm" id="kRand" aria-label="Random: ayah, passage or surah" aria-haspopup="dialog"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="8.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.6" fill="currentColor"/></svg></button>
+    <button class="key sm" id="kRec" aria-label="Choose reciter" aria-haspopup="dialog"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+   </div>
+   <div class="deck">
+    <div><button class="key" id="prev" aria-label="Previous ayah"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M6 5h2.4v14H6zM19.5 5v14L9.5 12z" fill="currentColor"/></svg></button><span class="lbl">Prev</span></div>
+    <div><button class="key js-play" id="play" aria-label="Play"></button><span class="lbl" id="playLbl">Play</span></div>
+    <div><button class="key" id="next" aria-label="Next ayah"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M15.6 5H18v14h-2.4zM4.5 5v14l10-7z" fill="currentColor"/></svg></button><span class="lbl">Next</span></div>
+    <div><button class="key" id="skip" aria-label="Skip to the next surah or item in the mix"><svg aria-hidden="true" width="24" height="22" viewBox="0 0 26 24"><path d="M2 5v14l8.5-7zM11 5v14l8.5-7zM20 5h2.4v14H20z" fill="currentColor"/></svg></button><span class="lbl">Skip</span></div>
+    <div><button class="key" id="order" aria-label="Order: in order"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="lbl" id="orderLbl">Order</span></div>
+   </div>
+   <div class="presets" id="presets" aria-label="Presets: your first eight mixes"></div>
+   <div class="fns">
+    <div><button class="key" id="kLoop" aria-label="Loop: off" aria-pressed="false"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="lbl">Loop</span></div>
+    <div><button class="key" id="kLang" aria-label="Translation"><span class="tx" id="langTx">SO</span></button><span class="lbl">Text</span></div>
+    <div><button class="key" id="kSleep" aria-label="Sleep timer: off"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="currentColor"/><path d="M15 4h4l-4 4h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="lbl" id="sleepLbl">Sleep</span></div>
+    <div><button class="key" id="kLight" aria-label="Backlight colour"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button><span class="lbl">Light</span></div>
+    <div><button class="key" id="kInfo" aria-label="About, sources and backup" aria-haspopup="dialog"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="7.4" r="1.4" fill="currentColor"/></svg></button><span class="lbl">Info</span></div>
+   </div>
+   <label class="volrow" id="volrow"><span class="lbl">Volume</span><input type="range" id="vol" min="0" max="1" step="0.01" value="1"></label>
+  </div>
+  <aside class="side" aria-hidden="true"><div class="mushaf" id="mushaf2"></div></aside>
+  </div>
+ </section>
+
+ <section class="view" id="vSurah" aria-label="Surahs" hidden>
+  <div class="bhead">
+   <h1 class="vt">Surahs</h1>
+   <div class="bar"><input type="search" id="sq" placeholder="Name, number or meaning, e.g. Kahf or 18" autocomplete="off" enterkeyhint="search" aria-label="Find a surah"></div>
+   <div class="chips" id="sChips"></div>
+  </div>
+  <div class="bbody">
+   <p class="count" id="sCount"></p>
+   <ul class="list" id="sList"></ul>
+  </div>
+ </section>
+
+ <section class="view" id="vMix" aria-label="Mixes" hidden>
+  <div class="bhead">
+   <h1 class="vt">Mixes</h1>
+   <div class="bar"><button class="btn" id="newMix">+ New mix</button><button class="btn ghost" id="newRand">Random…</button></div>
+   <p class="hint">Your first eight mixes are the presets on the player. Use ↑ to change the order.</p>
+  </div>
+  <div class="bbody"><ul class="list" id="mList"></ul></div>
+ </section>
+
+ <section class="view" id="vRead" aria-label="Read" hidden>
+  <div class="bhead">
+   <div class="rhead">
+    <button class="key sm" id="rPrev" aria-label="Previous surah"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <select id="rSel" aria-label="Surah to read"></select>
+    <button class="key sm" id="rNext" aria-label="Next surah"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M9 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+   </div>
+   <div class="rtools">
+    <button class="btn sm" id="rPlay">▶ Play this surah</button>
+    <button class="btn sm ghost" id="fsDown" aria-label="Smaller Arabic text">A−</button>
+    <button class="btn sm ghost" id="fsUp" aria-label="Bigger Arabic text">A+</button>
+    <label class="chk"><input type="checkbox" id="follow">Follow recitation</label>
+   </div>
+  </div>
+  <div class="bbody">
+   <p class="hint">Tap any ayah to play from there.</p>
+   <div id="rBody"></div>
+  </div>
+ </section>
+
+ <div class="dock" id="dock" hidden>
+  <button class="dtx" id="dTx" aria-label="Open the player"><b id="dName">Tilawa</b><small id="dSub"></small></button>
+  <button class="key js-play" id="dPlay" aria-label="Play"></button>
+  <button class="key" id="dNext" aria-label="Next ayah"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M15.6 5H18v14h-2.4zM4.5 5v14l10-7z" fill="currentColor"/></svg></button>
+ </div>
+ <nav class="navbar" aria-label="Sections">
+  <button class="nav" data-v="vPlay" aria-current="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM7 9l10-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="14.5" r="2.5" fill="currentColor"/><path d="M14 13h4M14 16h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Player</button>
+  <button class="nav" data-v="vSurah"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="4" cy="6" r="1.5" fill="currentColor"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="4" cy="18" r="1.5" fill="currentColor"/></svg>Surahs</button>
+  <button class="nav" data-v="vMix"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 12.5l9 5 9-5M3 16.5l9 5 9-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Mixes</button>
+  <button class="nav" data-v="vRead"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6.5C9.5 4.8 6.5 4.5 3 5v13.5c3.5-.5 6.5-.2 9 1.5 2.5-1.7 5.5-2 9-1.5V5c-3.5-.5-6.5-.2-9 1.5zM12 6.5V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Read</button>
+ </nav>
+</div>
+
+<!-- reciter -->
+<div class="sheet" id="shRec" hidden role="dialog" aria-modal="true" aria-labelledby="shRecT"><div class="sheet-in">
+ <div class="sh-head"><b id="shRecT">Reciter</b><button class="btn sm ghost js-close">Done</button></div>
+ <p class="hint">Used by every mix that doesn't name its own reciter.</p>
+ <ul class="rl" id="recList"></ul>
+ <p class="cap">Sound</p>
+ <label class="chk"><input type="checkbox" id="optLite">Data saver: lighter audio where the reciter has it</label>
+ <label class="chk"><input type="checkbox" id="optBasm">Basmala before each surah</label>
+</div></div>
+
+<!-- random -->
+<div class="sheet" id="shRand" hidden role="dialog" aria-modal="true" aria-labelledby="shRandT"><div class="sheet-in">
+ <div class="sh-head"><b id="shRandT">Random</b><button class="btn sm ghost js-close">Close</button></div>
+ <p class="cap">Play</p>
+ <div class="chips wrap" id="rkChips"></div>
+ <div id="rnWrap"><p class="cap">Passage length</p><div class="chips wrap" id="rnChips"></div></div>
+ <p class="cap">From</p>
+ <div class="chips wrap" id="rsChips"></div>
+ <label class="f">Or a single juz or surah<select id="rsSel"></select></label>
+ <p class="hint" id="rDesc"></p>
+ <div class="acts"><button class="btn" id="rGo">▶ Start</button><button class="btn ghost" id="rSave">Save as a mix</button></div>
+</div></div>
+
+<!-- mix editor -->
+<div class="sheet" id="shMix" hidden role="dialog" aria-modal="true" aria-labelledby="shMixT"><div class="sheet-in">
+ <div class="sh-head"><b id="shMixT">Mix</b><button class="btn sm ghost js-close">Cancel</button></div>
+ <label class="f">Name<input type="text" id="mxName" maxlength="60" placeholder="e.g. As-Saffat ⇄ Qaf"></label>
+ <p class="cap">What plays</p>
+ <ul class="items" id="mxItems"></ul>
+ <p class="hint" id="mxEmpty">Nothing yet. Add surahs, ayahs, a juz or a random pick below.</p>
+ <p class="cap">Add</p>
+ <div class="chips wrap" id="addChips"></div>
+ <div class="addf" id="addForm"></div>
+ <p class="cap">Order</p>
+ <div class="chips wrap" id="mxOrder"></div>
+ <p class="hint" id="mxOrderHint"></p>
+ <label class="chk"><input type="checkbox" id="mxLoop">Loop: start again when it ends</label>
+ <label class="f">Reciter<select id="mxRec"></select></label>
+ <div class="acts"><button class="btn" id="mxPlay">▶ Save and play</button><button class="btn ghost" id="mxSave">Save</button><button class="btn warn" id="mxDel">Delete</button></div>
+</div></div>
+
+<!-- add a surah to a mix -->
+<div class="sheet" id="shAdd" hidden role="dialog" aria-modal="true" aria-labelledby="shAddT"><div class="sheet-in">
+ <div class="sh-head"><b id="shAddT">Add to a mix</b><button class="btn sm ghost js-close">Close</button></div>
+ <ul class="list" id="addList"></ul>
+</div></div>
+
+<!-- about -->
+<div class="sheet" id="shInfo" hidden role="dialog" aria-modal="true" aria-labelledby="shInfoT"><div class="sheet-in about">
+ <div class="sh-head"><b id="shInfoT">Tilawa</b><button class="btn sm ghost js-close">Close</button></div>
+ <p>A Quran mix player: random ayahs, random passages, random surahs and your own mixes, like <b>As-Saffat then Qaf, and the other way round</b>.</p>
+ <p class="cap">Keys</p>
+ <ul>
+  <li><b>Prev / Next</b>: one ayah back or forward. <b>Skip</b>: jump to the next surah or item in the mix.</li>
+  <li><b>Order</b>: in order, vice versa (last first), both ways (in order, then vice versa), or shuffle.</li>
+  <li><b>Loop</b>: start the mix again when it ends. Random mixes keep going while it's on.</li>
+  <li><b>Text</b>: Somali, English, both, or Arabic only. <b>Sleep</b>: 15 to 90 minutes, or the end of the surah.</li>
+  <li>On a computer: Space plays or pauses, the arrow keys go to the previous or next ayah.</li>
+ </ul>
+ <p class="cap">Sources</p>
+ <ul>
+  <li>Recitations: <a href="https://everyayah.com" target="_blank" rel="noopener">EveryAyah.com</a>, with <a href="https://alquran.cloud/cdn" target="_blank" rel="noopener">Al Quran Cloud</a> as backup. Audio streams from them, not from this site.</li>
+  <li>Arabic text: Uthmani text by Khaled Hosny (<a href="https://github.com/khaledhosny/quran-data" target="_blank" rel="noopener">quran-data</a>), on the Tanzil base. Font: Amiri Quran (SIL OFL).</li>
+  <li>Translations: Somali by Mahmud Muhammad Abduh and English by Sahih International, through <a href="https://tanzil.net" target="_blank" rel="noopener">Tanzil</a> and the open <a href="https://github.com/fawazahmed0/quran-api" target="_blank" rel="noopener">quran-api</a> collection.</li>
+  <li>Your mixes and settings stay in this browser. No accounts, no tracking.</li>
+ </ul>
+ <p class="cap">Back up your mixes</p>
+ <p>Copy the code below and keep it somewhere safe. Paste it here on another phone to bring your mixes over.</p>
+ <textarea id="bkText" aria-label="Mixes backup code" spellcheck="false"></textarea>
+ <div class="acts"><button class="btn sm" id="bkCopy">Copy</button><button class="btn sm ghost" id="bkLoad">Load pasted mixes</button><button class="btn sm warn" id="bkReset">Restore starter mixes</button></div>
+</div></div>
+
+<div class="toast" id="toast" role="status"></div>
+<audio id="au" preload="auto" playsinline></audio>
+<script src="meta.js?v=1"></script>
+<script src="reciters.js?v=1"></script>
+<script src="engine.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

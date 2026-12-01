@@ -1,0 +1,53 @@
+/* Reciters (Hafs 'an 'Asim). Audio is streamed straight from EveryAyah.com (one MP3 per ayah);
+   when a file can't be reached the player tries the reciter's other EveryAyah folder, then the
+   Al Quran Cloud CDN (cdn.islamic.network) where that reciter is also published.
+   Every folder was checked against everyayah.com/data/ (1 Dec 2026).
+   Fields: [id, name, style, EveryAyah folder, second (lighter) EveryAyah folder or '', Al Quran Cloud edition or ''] */
+var RECITERS = [
+ ['alafasy','Mishary Rashid Alafasy','Murattal','Alafasy_128kbps','Alafasy_64kbps','ar.alafasy'],
+ ['basit','Abdul Basit Abdus-Samad','Murattal','Abdul_Basit_Murattal_192kbps','Abdul_Basit_Murattal_64kbps','ar.abdulsamad'],
+ ['basitm','Abdul Basit Abdus-Samad','Mujawwad','Abdul_Basit_Mujawwad_128kbps','',''],
+ ['husary','Mahmoud Khalil Al-Husary','Murattal','Husary_128kbps','Husary_64kbps','ar.husary'],
+ ['husarym','Mahmoud Khalil Al-Husary','Mujawwad','Husary_128kbps_Mujawwad','Husary_Mujawwad_64kbps','ar.husarymujawwad'],
+ ['husaryt','Mahmoud Khalil Al-Husary','Teaching (Muallim)','Husary_Muallim_128kbps','',''],
+ ['minshawi','Muhammad Siddiq Al-Minshawi','Murattal','Minshawy_Murattal_128kbps','',''],
+ ['minshawim','Muhammad Siddiq Al-Minshawi','Mujawwad','Minshawy_Mujawwad_192kbps','Minshawy_Mujawwad_64kbps',''],
+ ['minshawit','Muhammad Siddiq Al-Minshawi','Teaching (with children)','Minshawy_Teacher_128kbps','',''],
+ ['sudais','Abdurrahman As-Sudais','Murattal','Abdurrahmaan_As-Sudais_192kbps','Abdurrahmaan_As-Sudais_64kbps','ar.abdurrahmaansudais'],
+ ['shuraim','Saud Ash-Shuraim','Murattal','Saood_ash-Shuraym_128kbps','Saood_ash-Shuraym_64kbps','ar.saoodshuraym'],
+ ['maher','Maher Al-Muaiqly','Murattal','MaherAlMuaiqly128kbps','Maher_AlMuaiqly_64kbps','ar.mahermuaiqly'],
+ ['ghamdi','Saad Al-Ghamdi','Murattal','Ghamadi_40kbps','',''],
+ ['shatri','Abu Bakr Ash-Shatri','Murattal','Abu_Bakr_Ash-Shaatree_128kbps','Abu_Bakr_Ash-Shaatree_64kbps','ar.shaatree'],
+ ['ajamy','Ahmed Al-Ajamy','Murattal','ahmed_ibn_ali_al_ajamy_128kbps','Ahmed_ibn_Ali_al-Ajamy_64kbps_QuranExplorer.Com','ar.ahmedajamy'],
+ ['rifai','Hani Ar-Rifai','Murattal','Hani_Rifai_192kbps','Hani_Rifai_64kbps','ar.hanirifai'],
+ ['nrifai','Nabil Ar-Rifai','Murattal','Nabil_Rifa3i_48kbps','',''],
+ ['hudhaify','Ali Al-Hudhaifi','Murattal','Hudhaify_128kbps','Hudhaify_64kbps','ar.hudhaify'],
+ ['ayyub','Muhammad Ayyub','Murattal','Muhammad_Ayyoub_128kbps','Muhammad_Ayyoub_64kbps','ar.muhammadayyoub'],
+ ['jibreel','Muhammad Jibreel','Murattal','Muhammad_Jibreel_128kbps','Muhammad_Jibreel_64kbps','ar.muhammadjibreel'],
+ ['basfar','Abdullah Basfar','Murattal','Abdullah_Basfar_192kbps','Abdullah_Basfar_64kbps','ar.abdullahbasfar'],
+ ['dossari','Yasser Ad-Dossari','Murattal','Yasser_Ad-Dussary_128kbps','',''],
+ ['qatami','Nasser Al-Qatami','Murattal','Nasser_Alqatami_128kbps','',''],
+ ['qahtani','Khalid Al-Qahtani','Murattal','Khaalid_Abdullaah_al-Qahtaanee_192kbps','',''],
+ ['bukhatir','Salah Bukhatir','Murattal','Salaah_AbdulRahman_Bukhatir_128kbps','',''],
+ ['juhani','Abdullah Awad Al-Juhani','Murattal','Abdullaah_3awwaad_Al-Juhaynee_128kbps','',''],
+ ['budair','Salah Al-Budair','Murattal','Salah_Al_Budair_128kbps','',''],
+ ['matroud','Abdullah Matroud','Murattal','Abdullah_Matroud_128kbps','',''],
+ ['qasim','Muhsin Al-Qasim','Murattal','Muhsin_Al_Qasim_192kbps','',''],
+ ['abbad','Fares Abbad','Murattal','Fares_Abbad_64kbps','',''],
+ ['jaber','Ali Jaber','Murattal','Ali_Jaber_64kbps','',''],
+ ['akhdar','Ibrahim Al-Akhdar','Murattal','Ibrahim_Akhdar_64kbps','Ibrahim_Akhdar_32kbps','ar.ibrahimakhbar'],
+ ['tablawi','Muhammad Al-Tablawi','Murattal','Mohammad_al_Tablaway_128kbps','Mohammad_al_Tablaway_64kbps',''],
+ ['ismail','Mustafa Ismail','Murattal','Mustafa_Ismail_48kbps','',''],
+ ['alaqimy','Akram Al-Alaqimy','Murattal','Akram_AlAlaqimy_128kbps','',''],
+ ['sowaid','Ayman Suwaid','Murattal','Ayman_Sowaid_64kbps','','ar.aymanswoaid'],
+ ['salamah','Yasser Salamah','Murattal','Yaser_Salamah_128kbps','',''],
+ ['neana','Ahmed Neana','Murattal','Ahmed_Neana_128kbps','',''],
+ ['sahl','Sahl Yassin','Murattal','Sahl_Yassin_128kbps','',''],
+ ['suwaisi','Ali Hajjaj As-Suwaisi','Murattal','Ali_Hajjaj_AlSuesy_128kbps','',''],
+ ['banna','Mahmoud Ali Al-Banna','Murattal','mahmoud_ali_al_banna_32kbps','',''],
+ ['tunaiji','Khalifa At-Tunaiji','Murattal','khalefa_al_tunaiji_64kbps','',''],
+ ['akareem','Muhammad Abdul-Kareem','Murattal','Muhammad_AbdulKareem_128kbps','',''],
+ ['alili','Aziz Alili','Murattal','aziz_alili_128kbps','',''],
+ ['walk','Abdullah Basfar + English','Arabic, then English (Ibrahim Walk)','MultiLanguage/Basfar_Walk_192kbps','','']
+];
+if (typeof module !== 'undefined') module.exports = { RECITERS };
