@@ -394,7 +394,7 @@ async function renderAyah() {
     const du = DUAS[t.d], nDua = RUQYAH_PARTS.filter((x) => x[0].k === 'd'), at = nDua.findIndex((x) => x[0].d === t.d) + 1;
     const html = `<div class="mhead"><span>Ruqyah · Dua ${at || ''}${at ? ' of ' + nDua.length : ''}</span><b>${esc(du.ref)}</b></div>`
       + `<p class="ar dua" lang="ar">${esc(du.ar)}</p>${set.lang === 'off' ? '' : `<p class="tr" lang="en">${esc(du.en)}</p>`}<p class="ref">${esc(du.n)}</p>`;
-    boxes.forEach((b) => (b.innerHTML = html));
+    boxes.forEach((b) => { b.innerHTML = html; b.scrollTop = 0; });
     return;
   }
   const [d, f] = await Promise.all([text(t.s), t.a === 0 ? text(1) : null]);
@@ -404,7 +404,7 @@ async function renderAyah() {
   if (t.a === 0) body = `<p class="ar" lang="ar">${esc(BASMALA)}</p>${trHtml(f, 0)}`;
   else if (d) body = `<p class="ar" lang="ar">${esc(d.ar[t.a - 1])} <span class="n">۝${arNum(t.a)}</span></p>${trHtml(d, t.a - 1)}`;
   else body = '<p class="empty-hint">The text needs a connection the first time a surah is opened.</p>';
-  boxes.forEach((b) => (b.innerHTML = head + body + ruqyahNote(t)));
+  boxes.forEach((b) => { b.innerHTML = head + body + ruqyahNote(t); b.scrollTop = 0; });   // a long ayah scrolls inside its window: start each one at the top
 }
 
 /* ---------- LCD ---------- */
@@ -502,6 +502,7 @@ function ui() {
   $('#lStatT').textContent = S.status;
   lcdInfo(); drawDial(); dock();
   $$('#presets .pre').forEach((b) => b.classList.toggle('cur', !!m && mixes[+b.dataset.i] && mixes[+b.dataset.i].id === m.id));
+  showCurPreset();
   $('#kRuq').classList.toggle('lit', isRuqyah());
   $('#kRuq').setAttribute('aria-pressed', String(isRuqyah() && S.want));
   syncSession();
@@ -541,6 +542,15 @@ registerSession();
 const syncSession = () => { try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = S.want ? 'playing' : 'paused'; } catch (e) {} };
 
 /* ---------- presets and the keys ---------- */
+let shownPre = -1;
+function showCurPreset() {                 // on a phone the presets are one swipeable row: slide the playing one into view
+  const strip = $('#presets'), b = strip.querySelector('.pre.cur'), i = b ? +b.dataset.i : -1;
+  if (i === shownPre) return;
+  shownPre = i;
+  if (!b || strip.scrollWidth <= strip.clientWidth + 1) return;
+  const pad = parseFloat(getComputedStyle(strip).paddingLeft) || 0, l = b.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft, r = l + b.offsetWidth;
+  if (l < strip.scrollLeft + pad || r > strip.scrollLeft + strip.clientWidth - pad) strip.scrollTo({ left: Math.max(0, l - pad), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
 function renderPresets() {
   $('#presets').innerHTML = Array.from({ length: 8 }, (_, i) => {
     const m = mixes[i];

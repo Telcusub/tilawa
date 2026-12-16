@@ -631,6 +631,41 @@ with sync_playwright() as p:
     check(not pg.errors, 'no console errors' + (': ' + str(pg.errors[:2]) if pg.errors else ''))
     ctx.close()
 
+    print('15. The Player fits one iPhone screen, in Safari and from the home screen')
+    UA15 = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Mobile/15E148 Safari/604.1'
+    fit_js = """(() => { const v = document.getElementById('vPlay'), m = document.getElementById('mushaf'), f = document.querySelector('#vPlay .fns').getBoundingClientRect(), nav = document.querySelector('.navbar').getBoundingClientRect();
+      const cut = [...document.querySelectorAll('#presets .pre .nm')].filter(n => n.scrollHeight > n.clientHeight + 1 && n.clientHeight < 2 * parseFloat(getComputedStyle(n).lineHeight) - 0.5).length;
+      const small = [...document.querySelectorAll('#vPlay .lbl, #lcd .lr, .nav')].filter(e => e.offsetParent && parseFloat(getComputedStyle(e).fontSize) < 11).length;
+      return { fits: v.scrollHeight <= v.clientHeight + 1, h: [v.scrollHeight, v.clientHeight], win: m.clientHeight, scrolls: m.scrollHeight > m.clientHeight + 4, keys: f.bottom <= nav.top + 0.5, cut, small,
+               inside: [...document.querySelectorAll('#vPlay .fns .key')].every(k => k.querySelector('.lbl')), row: getComputedStyle(document.getElementById('presets')).display }; })()"""
+    for tag, w, h in (('iPhone SE in Safari', 375, 553), ('iPhone 15 in Safari', 393, 659), ('iPhone 15 Pro Max in Safari', 430, 739), ('iPhone 15 from the home screen', 393, 852)):
+        ctx = br.new_context(viewport={'width': w, 'height': h}, device_scale_factor=3, is_mobile=True, has_touch=True, user_agent=UA15)
+        ctx.route(AUDIO, audio_route)
+        pg = ctx.new_page(); pg.errors = []; pg.on('pageerror', lambda e, pg=pg: pg.errors.append(str(e)))
+        pg.goto(BASE + '/?test=1'); pg.wait_for_function('window.__tl'); pg.wait_for_timeout(300)
+        pg.evaluate("window.__tl.startMix({ id: 'adhoc', name: 'Al-Baqarah 282', items: [{ k: 'r', s: 2, a: 282, b: 283 }] })")
+        wait_cur(pg, '2:282', 10); pg.wait_for_timeout(500)
+        r = pg.evaluate(fit_js)
+        check(r['fits'] and r['keys'], f"{tag} ({w}×{h}): the whole Player fits, Info and Loop keys above the bar ({r['h'][0]} of {r['h'][1]} px)")
+        check(r['scrolls'] and r['win'] >= 100, f"{tag}: the longest ayah (2:282) scrolls inside its {r['win']} px window instead of pushing keys off")
+        check(r['cut'] == 0 and r['small'] == 0 and r['inside'] and r['row'] == 'flex', f"{tag}: preset names not cut, no label under 11 px, key names inside the keys, presets in one swipeable row")
+        if w == 393 and h == 659:
+            pg.screenshot(path=str(SHOTS / '14-player-iphone15-safari.png'))
+            pg.locator('#presets .pre').nth(6).click(); pg.wait_for_timeout(900)
+            vis = pg.evaluate("(() => { const s = document.getElementById('presets').getBoundingClientRect(), b = document.querySelector('#presets .pre.cur').getBoundingClientRect(); return b.left >= s.left - 1 && b.right <= s.right + 1; })()")
+            check(vis, 'the preset that is playing (P7) slides into view in the row')
+            m = pg.locator('#mushaf'); m.evaluate('e => e.scrollTop = 200')
+            pg.locator('#next').click(); pg.wait_for_timeout(700)
+            check(m.evaluate('e => e.scrollTop') == 0, 'each new ayah starts at the top of its window')
+        if w == 375:
+            pg.screenshot(path=str(SHOTS / '15-player-iphone-se-safari.png'))
+        check(not pg.errors, f'{tag}: no errors')
+        ctx.close()
+    ctx, pg = page(br, 1280, 860, False)
+    d = pg.evaluate("(() => ({ side: !!document.getElementById('mushaf2').offsetParent, grid: getComputedStyle(document.getElementById('presets')).display, cols: getComputedStyle(document.getElementById('presets')).gridTemplateColumns.split(' ').length }))()")
+    check(d['side'] and d['grid'] == 'grid' and d['cols'] == 4, f'computer: the wide layout stays as it was (ayah beside the deck, presets in a 4×2 grid) ({d})')
+    ctx.close()
+
     iph = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=3, is_mobile=True, has_touch=True,
                          user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Mobile/15E148 Safari/604.1')
     ip = iph.new_page(); ip.goto(BASE + '/?test=1'); ip.wait_for_function('window.__tl'); ip.wait_for_timeout(300)
