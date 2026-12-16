@@ -36,12 +36,9 @@ const STARTER = [
   { id: 'quls', name: 'Al-Ikhlas · Al-Falaq · An-Nas', items: [{ k: 's', s: 112 }, { k: 's', s: 113 }, { k: 's', s: 114 }] },
   /* Ruqyah (ilaj): the ayahs and surahs commonly recited for ruqyah */
   { id: 'ruqyah-short', name: 'Ruqyah (short)', loop: true, items: [{ k: 's', s: 1 }, { k: 'r', s: 2, a: 255, b: 255 }, { k: 'r', s: 2, a: 285, b: 286 }, { k: 's', s: 112 }, { k: 's', s: 113 }, { k: 's', s: 114 }] },
-  { id: 'ruqyah', name: 'Ruqyah (ilaj)', loop: true, items: [
-    { k: 's', s: 1 }, { k: 'r', s: 2, a: 1, b: 5 }, { k: 'r', s: 2, a: 102, b: 102 }, { k: 'r', s: 2, a: 163, b: 164 }, { k: 'r', s: 2, a: 255, b: 257 },
-    { k: 'r', s: 2, a: 284, b: 286 }, { k: 'r', s: 3, a: 18, b: 19 }, { k: 'r', s: 7, a: 54, b: 56 }, { k: 'r', s: 7, a: 117, b: 122 },
-    { k: 'r', s: 10, a: 81, b: 82 }, { k: 'r', s: 20, a: 69, b: 69 }, { k: 'r', s: 23, a: 115, b: 118 }, { k: 'r', s: 37, a: 1, b: 10 },
-    { k: 'r', s: 46, a: 29, b: 32 }, { k: 'r', s: 55, a: 33, b: 36 }, { k: 'r', s: 59, a: 21, b: 24 }, { k: 'r', s: 72, a: 1, b: 9 },
-    { k: 's', s: 109 }, { k: 's', s: 112 }, { k: 's', s: 113 }, { k: 's', s: 114 }] },
+  { id: 'ruqyah', name: 'Ruqyah (ilaj)', loop: true, items: RUQYAH_PARTS.filter((p) => p[0].k !== 'd').map((p) => p[0]) },   // the RUQYAH key's ayahs, without the duas
+  /* Muslim 780: the devil flees from a house in which Al-Baqarah is recited; Muslim 804: the magicians cannot withstand it */
+  { id: 'baqarah-home', name: 'Al-Baqarah for the home', items: [{ k: 's', s: 2 }] },
 ];
 const FIRST_STARTERS = ['saffat-qaf', 'rand-ayah', 'rand-passage', 'rand-surah', 'amma', 'kursi', 'mulk-sajdah', 'yasin-rahman', 'kahf', 'quls'];
 const stored = LS.get('mixes', null);
@@ -52,6 +49,15 @@ const saveMixes = () => LS.set('mixes', mixes);
   let added = false;
   for (const m of STARTER) if (!given.has(m.id)) { given.add(m.id); if (!mixes.some((x) => x.id === m.id)) { mixes.push(cleanMix(m)); added = true; } }
   LS.set('starters', [...given]);
+  /* Ruqyah (ilaj) was rebuilt from the hadith sources (Dec 2026): a copy that still holds the old ayahs, unedited, gets the new ones */
+  const OLD_RUQYAH = [
+    { k: 's', s: 1 }, { k: 'r', s: 2, a: 1, b: 5 }, { k: 'r', s: 2, a: 102, b: 102 }, { k: 'r', s: 2, a: 163, b: 164 }, { k: 'r', s: 2, a: 255, b: 257 },
+    { k: 'r', s: 2, a: 284, b: 286 }, { k: 'r', s: 3, a: 18, b: 19 }, { k: 'r', s: 7, a: 54, b: 56 }, { k: 'r', s: 7, a: 117, b: 122 },
+    { k: 'r', s: 10, a: 81, b: 82 }, { k: 'r', s: 20, a: 69, b: 69 }, { k: 'r', s: 23, a: 115, b: 118 }, { k: 'r', s: 37, a: 1, b: 10 },
+    { k: 'r', s: 46, a: 29, b: 32 }, { k: 'r', s: 55, a: 33, b: 36 }, { k: 'r', s: 59, a: 21, b: 24 }, { k: 'r', s: 72, a: 1, b: 9 },
+    { k: 's', s: 109 }, { k: 's', s: 112 }, { k: 's', s: 113 }, { k: 's', s: 114 }];
+  const rq = mixes.find((x) => x.id === 'ruqyah'), oldRq = cleanMix({ id: 'ruqyah', name: 'x', items: OLD_RUQYAH });
+  if (rq && oldRq && JSON.stringify(rq.items) === JSON.stringify(oldRq.items)) { rq.items = cleanMix(STARTER.find((x) => x.id === 'ruqyah')).items; added = true; }
   if (added) saveMixes();
 }
 const newId = () => 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
@@ -376,8 +382,10 @@ const trackName = (t) => (t.d ? `Dua · ${DUAS[t.d].t}` : t.a ? `${sName(t.s)} $
 const isRuqyah = () => !!S.mix && S.mix.id === RUQYAH.id;
 function ruqyahNote(t) {                 // why this part is in the Ruqyah, and where that comes from
   if (!isRuqyah() || t.d || !RUQYAH_PARTS[t.item]) return '';
-  const [, kind, why, ref] = RUQYAH_PARTS[t.item];
-  return `<p class="ref">${kind === 'Sunnah' ? 'Ruqyah from the Sunnah' : 'Ruqyah ayahs recited by scholars'}${why ? ' · ' + esc(why) : ''}${ref ? ' (' + esc(ref) + ')' : ''}</p>`;
+  const [, kind, why, ref, rep] = RUQYAH_PARTS[t.item];
+  if (rep) return `<p class="ref">From the Sunnah · Al-Ikhlas, Al-Falaq and An-Nas: ${rep === 2 ? 'second' : 'third'} time of three (al-Bukhari 5017; at-Tirmidhi 3575)</p>`;
+  const head = { Sunnah: 'From the Sunnah', Narration: 'From the hadith of Abu Layla (weak chain)', Scholars: 'Recited by scholars in ruqyah' }[kind] || '';
+  return `<p class="ref">${head}${why ? ' · ' + esc(why) : ''}${ref ? ' (' + esc(ref) + ')' : ''}</p>`;
 }
 async function renderAyah() {
   const t = S.cur || S.preview, boxes = [$('#mushaf'), $('#mushaf2')];
@@ -1108,13 +1116,15 @@ $('#rBody').addEventListener('keydown', (e) => { const el = e.target.closest('.a
 
 /* about and backup */
 function renderRuqInfo() {
-  const groups = { Sunnah: [], Scholars: [], Dua: [] };
-  for (const [it, kind, why, ref] of RUQYAH_PARTS) groups[kind].push(kind === 'Dua'
+  const groups = { Sunnah: [], Narration: [], Scholars: [], Dua: [] };
+  for (const [it, kind, why, ref, rep] of RUQYAH_PARTS) if (!rep) groups[kind].push(kind === 'Dua'
     ? `<li><span lang="ar" class="arn">${esc(DUAS[it.d].ar)}</span><br>${esc(DUAS[it.d].en)} <i>(${esc(DUAS[it.d].ref)})</i></li>`
     : `<li>${esc(itemLabel(it))}${why ? ' · ' + esc(why) : ''}${ref ? ` <i>(${esc(ref)})</i>` : ''}</li>`);
-  $('#ruqInfo').innerHTML = `<p><b>From the Sunnah</b></p><ul>${groups.Sunnah.join('')}</ul>`
-    + `<p><b>Ayahs scholars recite in ruqyah</b> (as in the longer lists teachers use)</p><ul>${groups.Scholars.join('')}</ul>`
-    + `<p><b>Authentic duas</b>, read in the Hisn al-Muslim recordings. Each plays once; say the ones marked 3 or 7 times yourself.</p><ul class="duas">${groups.Dua.join('')}</ul>`;
+  $('#ruqInfo').innerHTML = `<p><b>From the Sunnah</b>: authentic hadith tie these to ruqyah or protection.</p><ul>${groups.Sunnah.join('')}</ul>`
+    + `<p><b>From the hadith of Abu Layla</b> (Ibn Majah 3549): the Prophet ﷺ recited these over an afflicted man, and he stood up healed. Its chain is weak (al-Albani; Darussalam), but most ruqyah lists come from it.</p><ul>${groups.Narration.join('')}</ul>`
+    + `<p><b>Recited by scholars in ruqyah</b>, with no hadith naming them: the ayahs on sihr (as listed by Shaykh Ibn Baz), the ayahs of healing, and the ayah on the evil eye.</p><ul>${groups.Scholars.join('')}</ul>`
+    + `<p><b>Authentic duas</b>, read in the Hisn al-Muslim recordings. Each plays once; say the ones marked 3 or 7 times yourself.</p><ul class="duas">${groups.Dua.join('')}</ul>`
+    + `<p>For the home, <b>Mixes</b> also has <b>Al-Baqarah for the home</b>, the whole surah: the devil flees from a house in which it is recited, and the magicians cannot withstand it (Muslim 780, 804).</p>`;
 }
 $('#kInfo').addEventListener('click', () => { $('#bkText').value = JSON.stringify(mixes); renderRuqInfo(); $('#optCount').checked = Tally.on; openSheet('shInfo'); });
 $('#bkCopy').addEventListener('click', async () => {

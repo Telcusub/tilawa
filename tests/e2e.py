@@ -257,11 +257,23 @@ with sync_playwright() as p:
     ref = pg.locator('#mushaf .ref').inner_text()
     check('Sunnah' in ref and 'Bukhari' in ref, f'shows why Al-Fatiha is there ({ref})')
     check('lit' in (pg.locator('#kRuq').get_attribute('class') or ''), 'RUQYAH key lights up')
-    for _ in range(21):
+    parts = pg.evaluate("RUQYAH_PARTS.map(p => [p[0].k, p[1], p[4] || 0, p[0].s || 0, p[0].a || 0, p[0].b || 0])")
+    n_ayah = sum(1 for p in parts if p[0] != 'd')
+    n_info = sum(1 for p in parts if not p[2])
+    kinds = {p[1] for p in parts}
+    check(kinds == {'Sunnah', 'Narration', 'Scholars', 'Dua'}, f'every part is labelled Sunnah, Narration (weak chain), Scholars or Dua ({sorted(kinds)})')
+    sunnah = {(p[3], p[4], p[5]) for p in parts if p[1] == 'Sunnah'}
+    check({(1, 0, 0), (2, 255, 255), (2, 285, 286), (109, 0, 0), (112, 0, 0), (113, 0, 0), (114, 0, 0)} == sunnah, 'Sunnah parts: Al-Fatiha, Ayat al-Kursi, 2:285-286, Al-Kafirun, the three Quls')
+    check(sum(1 for p in parts if p[3] in (112, 113, 114)) == 9, 'Al-Ikhlas, Al-Falaq and An-Nas play three times')
+    check(any(p[3] == 7 and p[4] == 106 and p[5] == 122 for p in parts) and any(p[3] == 10 and p[4] == 79 for p in parts) and any(p[3] == 20 and p[4] == 65 for p in parts), 'sihr ayahs as Ibn Baz lists them: 7:106-122, 10:79-82, 20:65-69')
+    pg.locator('#skip').click(); wait_cur(pg, '2:1', 5)
+    ref2 = pg.locator('#mushaf .ref').inner_text()
+    check('Abu Layla' in ref2 and 'weak' in ref2 and 'Ibn Majah 3549' in ref2, f'a part from the weak narration says so ({ref2[:70]}…)')
+    for _ in range(n_ayah - 1):
         pg.locator('#skip').click()
         pg.wait_for_timeout(60)
     wait_cur(pg, 'd86', 10)
-    check(cur(pg) == 'd86', 'after the 21 ayah parts come the duas')
+    check(cur(pg) == 'd86', f'after the {n_ayah} ayah parts come the duas')
     pg.wait_for_timeout(400)
     check('بِسْمِ اللَّهِ الَّذِي لاَ يَضُرُّ' in pg.locator('#mushaf .ar').inner_text(), 'dua shown in Arabic')
     check('abu dawud' in pg.locator('#mushaf .mhead').inner_text().lower(), 'with its source')
@@ -276,7 +288,9 @@ with sync_playwright() as p:
     pg.locator('#kRuq').click()
     check(pg.evaluate('window.__tl.S.want') is False, 'RUQYAH again pauses')
     pg.locator('#kInfo').click()
-    check(pg.locator('#ruqInfo li').count() == 28, 'Info lists all 28 parts with sources')
+    check(pg.locator('#ruqInfo li').count() == n_info, f'Info lists all {n_info} parts once, with sources')
+    info = pg.locator('#ruqInfo').inner_text()
+    check('From the hadith of Abu Layla' in info and 'Muslim 780' in info and 'Ibn Baz' in info, 'Info explains the weak narration, the scholars\' ayahs and Al-Baqarah for the home')
     pg.screenshot(path=str(SHOTS / '04-ruqyah-info.png'), full_page=True)
     pg.locator('#shInfo .js-close').click()
     ctx.close()
@@ -595,6 +609,26 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     pg.locator('#kRuq').click(); pg.wait_for_timeout(500)
     check(len(gc_hits) == n and pg.evaluate('window.__tl.tally.why()').startswith('browser asks'), 'a browser that asks not to be tracked (Global Privacy Control): nothing is sent')
+    ctx.close()
+
+    print('14. A phone that saved Tilawa before the Ruqyah update')
+    ctx, pg = page(br)
+    old = pg.evaluate("""(() => {
+      const OLD = [{k:'s',s:1},{k:'r',s:2,a:1,b:5},{k:'r',s:2,a:102,b:102},{k:'r',s:2,a:163,b:164},{k:'r',s:2,a:255,b:257},{k:'r',s:2,a:284,b:286},{k:'r',s:3,a:18,b:19},{k:'r',s:7,a:54,b:56},{k:'r',s:7,a:117,b:122},{k:'r',s:10,a:81,b:82},{k:'r',s:20,a:69,b:69},{k:'r',s:23,a:115,b:118},{k:'r',s:37,a:1,b:10},{k:'r',s:46,a:29,b:32},{k:'r',s:55,a:33,b:36},{k:'r',s:59,a:21,b:24},{k:'r',s:72,a:1,b:9},{k:'s',s:109},{k:'s',s:112},{k:'s',s:113},{k:'s',s:114}];
+      const mixes = window.__tl.mixesNow.filter(m => m.id !== 'baqarah-home').map(m => m.id === 'ruqyah' ? Object.assign({}, m, { items: OLD }) : m);
+      localStorage.setItem('tl.mixes', JSON.stringify(mixes));
+      localStorage.setItem('tl.starters', JSON.stringify(mixes.map(m => m.id)));
+      return OLD.length; })()""")
+    keys = pg.evaluate("Object.keys(localStorage)")
+    pg.reload(); pg.wait_for_function('window.__tl'); pg.wait_for_timeout(300)
+    rq = pg.evaluate("window.__tl.mixesNow.find(m => m.id === 'ruqyah').items")
+    check(len(rq) == pg.evaluate("RUQYAH_PARTS.filter(p => p[0].k !== 'd').length") and rq[1] == {'k': 'r', 's': 2, 'a': 1, 'b': 4}, f'an unedited old Ruqyah (ilaj) mix gets the new ayahs ({old} → {len(rq)} parts)')
+    check(pg.evaluate("window.__tl.mixesNow.some(m => m.id === 'baqarah-home')"), 'and Al-Baqarah for the home is added to Mixes')
+    pg.evaluate("""(() => { const mixes = window.__tl.mixesNow.map(m => m.id === 'ruqyah' ? Object.assign({}, m, { items: [{k:'s',s:1},{k:'s',s:36}] }) : m);
+      localStorage.setItem('tl.mixes', JSON.stringify(mixes)); })()""")
+    pg.reload(); pg.wait_for_function('window.__tl'); pg.wait_for_timeout(300)
+    check(len(pg.evaluate("window.__tl.mixesNow.find(m => m.id === 'ruqyah').items")) == 2, 'a Ruqyah (ilaj) mix you edited yourself is left alone')
+    check(not pg.errors, 'no console errors' + (': ' + str(pg.errors[:2]) if pg.errors else ''))
     ctx.close()
 
     iph = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=3, is_mobile=True, has_touch=True,

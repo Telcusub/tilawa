@@ -24,7 +24,7 @@ Most Quran players start a surah and play it to the end. Tilawa lets you choose 
 - **Mixes**: put together surahs, ayah ranges, a juz, or random picks, in any order. Example: *As-Saffat ⇄ Qaf* plays As-Saffat then Qaf, then Qaf then As-Saffat, and loops.
 - **Order**: in order, vice versa (last first), both ways (in order, then vice versa), or shuffle (a new random order each round, never the same item twice in a row). Change it while playing with the ORDER key.
 - **Random**: one ayah, a passage of 3 to 20 ayahs, or a whole surah, from the whole Quran, Juz Amma, Juz 28–30, Makki or Madani surahs, any juz or within one surah. Random surah plays every surah in its range once before any repeats.
-- **8 presets**: your first 8 mixes. Starters: As-Saffat ⇄ Qaf, Random ayah, Random passage, Random surah, Juz Amma shuffle, Ayat al-Kursi + end of Al-Baqarah, Al-Mulk · As-Sajdah, Ya-Sin · Ar-Rahman · Al-Waqi'ah. Also in Mixes: Al-Kahf, the last three surahs, Ruqyah (short) and Ruqyah (ilaj).
+- **8 presets**: your first 8 mixes. Starters: As-Saffat ⇄ Qaf, Random ayah, Random passage, Random surah, Juz Amma shuffle, Ayat al-Kursi + end of Al-Baqarah, Al-Mulk · As-Sajdah, Ya-Sin · Ar-Rahman · Al-Waqi'ah. Also in Mixes: Al-Kahf, the last three surahs, Ruqyah (short), Ruqyah (ilaj) and Al-Baqarah for the home.
 - **45 reciters**: Alafasy, Abdul Basit, Husary, Minshawi, Sudais, Shuraim, Maher, Ghamdi, Shatri, Ajamy, Dossari, Qatami and more. Set one for everything, one per mix, one per item, or "a different reciter each time". **Change reciter while playing** with the **QARI** key on the player: turn the wheel (flick it and it glides on, then lands with a soft spring; it clicks as each name passes, and the click can be switched off) or tap a name, and the Qari that lands in the lit band takes over. The ayah playing now starts again in the new voice and everything after it follows.
 - **Mushaf window**: the ayah being recited in Uthmani script, with the Somali or English translation (or both, or Arabic only). **Read** view: the whole surah, follows the recitation, tap any ayah to play from there.
 - Basmala before each surah (not Al-Fatiha or At-Tawbah), sleep timer (15 to 90 minutes, or end of surah), lock-screen and headset controls, carry on where you stopped, backup code for your mixes.
@@ -34,16 +34,29 @@ Most Quran players start a surah and play it to the end. Tilawa lets you choose 
 
 Tap **RUQYAH** on the player. It starts at once and loops until you stop it; tap it again to pause. While it plays, the screen shows each ayah or dua with why it is in the ruqyah and its source. **Info** lists everything below.
 
-**Ayahs from the Sunnah**
+It plays, in this order: the ayahs, then Al-Ikhlas, Al-Falaq and An-Nas three times, then the duas. Every part is labelled by the strength of its source, so you always know which is Sunnah and which is the practice of scholars.
 
-| Part | Source |
-|---|---|
-| Al-Fatiha: a Companion recited it as ruqyah and the Prophet ﷺ approved | al-Bukhari, Muslim |
-| Ayat al-Kursi (2:255–257): protection until morning | al-Bukhari |
-| The last ayahs of Al-Baqarah (2:284–286): "they will suffice him" | al-Bukhari, Muslim |
-| Al-Ikhlas, Al-Falaq, An-Nas: the Prophet ﷺ recited them, blowing into his hands | al-Bukhari, Muslim |
+**From the Sunnah** (authentic hadith)
 
-**Ayahs scholars recite in ruqyah**: Al-Baqarah 1–5, 102, 163–164 · Ali 'Imran 18–19 · Al-A'raf 54–56, 117–122 · Yunus 81–82 · Ta-Ha 69 · Al-Mu'minun 115–118 · As-Saffat 1–10 · Al-Ahqaf 29–32 · Ar-Rahman 33–36 · Al-Hashr 21–24 · Al-Jinn 1–9 · Al-Kafirun.
+| Part | Why | Source |
+|---|---|---|
+| Al-Fatiha | A Companion recited it over a man who had been stung; the Prophet ﷺ said "How did you know that it is a ruqyah?" | al-Bukhari 5736, 5749 |
+| Ayat al-Kursi (2:255) | A guardian from Allah stays with you and no devil comes near you until morning | al-Bukhari 2311 |
+| Al-Baqarah 2:285–286 | Whoever recites them at night, they suffice him; recited in a house three nights, no devil comes near it | al-Bukhari 5009; at-Tirmidhi 2882 |
+| Al-Kafirun | "Recite it, then sleep at its end, for it is freedom from shirk" | Abu Dawud 5055 (sahih, al-Albani) |
+| Al-Ikhlas, Al-Falaq, An-Nas, three times | Recited into his hands each night, wiping his body, three times; "three times morning and evening, they suffice you against everything"; after Al-Falaq and An-Nas came down he used them against the jinn and the evil eye | al-Bukhari 5017; at-Tirmidhi 3575, 2058 |
+
+**From the hadith of Abu Layla** (Ibn Majah 3549): the Prophet ﷺ recited these over a man who was afflicted, and he stood up healed. Its chain is weak (al-Albani; Darussalam), but most ruqyah lists come from it: Al-Baqarah 1–4, 163–164, 284 · Ali 'Imran 18 · Al-A'raf 54 · Al-Mu'minun 116–118 · As-Saffat 1–10 · Al-Hashr 22–24 (with Al-Fatiha, Ayat al-Kursi, the end of Al-Baqarah and the three Quls above).
+
+**Recited by scholars in ruqyah**, with no hadith naming them:
+- against sihr, as listed by Shaykh Ibn Baz: Al-A'raf 106–122 · Yunus 79–82 · Ta-Ha 65–69, with Al-Baqarah 102;
+- the ayahs of healing: At-Tawbah 14 · Yunus 57 · An-Nahl 69 · Al-Isra 82 · Ash-Shu'ara 80 · Fussilat 44;
+- the evil eye: Al-Qalam 51–52;
+- the jinn: Al-Ahqaf 29–32 · Ar-Rahman 33–36 · Al-Jinn 1–9.
+
+**For the home**: the mix **Al-Baqarah for the home** plays the whole surah. "The devil flees from a house in which Surat al-Baqarah is recited" (Muslim 780), and "the magicians cannot withstand it" (Muslim 804).
+
+Sources were checked on sunnah.com and IslamQA (answer 12918, on treating sihr).
 
 **Authentic duas**, in the Hisn al-Muslim recordings:
 
@@ -59,7 +72,7 @@ Tap **RUQYAH** on the player. It starts at once and loops until you stop it; tap
 
 Each recording plays once; the screen says when a dua is said 3 or 7 times. Two more Prophetic ruqyah duas, "Allahumma Rabban-nas, adhhibil-ba's…" (al-Bukhari, Muslim) and "Bismillahi arqik…" (Muslim), are not in the app yet because no open recording of them was found.
 
-The two older ruqyah mixes, **Ruqyah (short)** and **Ruqyah (ilaj)** (ayahs only), are still in **Mixes**; tap the pencil next to either to change its ayahs.
+In **Mixes**: **Ruqyah (short)** (the Sunnah ayahs only: Al-Fatiha, Ayat al-Kursi, the end of Al-Baqarah and the three Quls) and **Ruqyah (ilaj)** (all the ayahs of the RUQYAH key, without the duas). Tap the pencil next to either to change it. A copy of Ruqyah (ilaj) saved on your phone before this update gets the new list, unless you had edited it.
 
 ## How to make your own mix
 
