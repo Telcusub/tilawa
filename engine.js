@@ -129,7 +129,7 @@
   function cleanMix(m) {
     if (!m || typeof m !== 'object') return null;
     return {
-      id: String(m.id || 'm' + Date.now().toString(36)).slice(0, 40),
+      id: String(m.id || 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)).slice(0, 40),
       name: String(m.name || 'My mix').slice(0, 60),
       items: (Array.isArray(m.items) ? m.items : []).map(cleanItem).filter(Boolean).slice(0, 200),
       order: ORDER_NAME[m.order] ? m.order : 'fwd',

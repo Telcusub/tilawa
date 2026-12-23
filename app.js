@@ -41,8 +41,11 @@ const STARTER = [
   { id: 'baqarah-home', name: 'Al-Baqarah for the home', items: [{ k: 's', s: 2 }] },
 ];
 const FIRST_STARTERS = ['saffat-qaf', 'rand-ayah', 'rand-passage', 'rand-surah', 'amma', 'kursi', 'mulk-sajdah', 'yasin-rahman', 'kahf', 'quls'];
+let idSeq = 0;
+const newId = () => 'm' + Date.now().toString(36) + (idSeq++).toString(36) + Math.floor(Math.random() * 1e4).toString(36);
 const stored = LS.get('mixes', null);
-let mixes = (Array.isArray(stored) ? stored : STARTER).map(cleanMix).filter(Boolean);
+let mixes = (Array.isArray(stored) ? stored : STARTER).map(cleanMix).filter((m) => m && m.items.length);
+{ const seen = new Set(); for (const m of mixes) { while (seen.has(m.id)) m.id = newId(); seen.add(m.id); } }   // two mixes must never share an id
 const saveMixes = () => LS.set('mixes', mixes);
 { // starter mixes added in later versions reach people who already have mixes, once (a deleted one stays deleted)
   const given = new Set(LS.get('starters', Array.isArray(stored) ? FIRST_STARTERS : []));
@@ -60,7 +63,6 @@ const saveMixes = () => LS.set('mixes', mixes);
   if (rq && oldRq && JSON.stringify(rq.items) === JSON.stringify(oldRq.items)) { rq.items = cleanMix(STARTER.find((x) => x.id === 'ruqyah')).items; added = true; }
   if (added) saveMixes();
 }
-const newId = () => 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
 
 /* ---------- player ----------
    One <audio> element plays everything, always with loop on, so a file never reaches a natural end:
@@ -496,7 +498,7 @@ function ui() {
   $('#kLoop').setAttribute('aria-pressed', String(!!(m && m.loop)));
   $('#kLoop').setAttribute('aria-label', 'Loop: ' + (m && m.loop ? 'on' : 'off'));
   $('#langTx').textContent = { so: 'SO', en: 'EN', both: 'S+E', off: 'AR' }[set.lang];
-  $('#kLang').setAttribute('aria-label', 'Translation: ' + { so: 'Somali', en: 'English', both: 'Somali and English', off: 'Arabic only' }[set.lang]);
+  $('#kLang').setAttribute('aria-label', $('#langTx').textContent + ' Text: translation ' + { so: 'in Somali', en: 'in English', both: 'in Somali and English', off: 'off, Arabic only' }[set.lang]);
   $('#kSleep').classList.toggle('lit', !!S.sleep);
   $('#kSleep').setAttribute('aria-label', 'Sleep timer: ' + (sleepText() || 'off'));
   $('#lStatT').textContent = S.status;
@@ -555,8 +557,8 @@ function renderPresets() {
   $('#presets').innerHTML = Array.from({ length: 8 }, (_, i) => {
     const m = mixes[i];
     return m
-      ? `<button class="key pre" data-i="${i}" aria-label="Preset ${i + 1}: ${esc(m.name)}"><span class="n">P${i + 1}</span><span class="nm">${esc(m.name)}</span><i></i></button>`
-      : `<button class="key pre empty" data-i="${i}" aria-label="Preset ${i + 1} is empty: make a mix"><span class="n">P${i + 1}</span><span class="nm">New mix</span><i></i></button>`;
+      ? `<button class="key pre" data-i="${i}"><span class="n">P${i + 1}</span> <span class="nm">${esc(m.name)}</span><i></i></button>`
+      : `<button class="key pre empty" data-i="${i}"><span class="n">P${i + 1}</span> <span class="nm">New mix</span><span class="sr">: empty, make a mix</span><i></i></button>`;
   }).join('');
   ui();
 }
@@ -1044,7 +1046,7 @@ function renderSurahs() {
     return true;
   }).map((r) => Object.assign(r, { sc: q ? score(r) : 0 })).filter((r) => r.sc < 9).sort((a, b) => a.sc - b.sc || a.s - b.s);
   $('#sCount').textContent = rows.length === 1 ? '1 surah' : rows.length + ' surahs';
-  $('#sList').innerHTML = rows.map(({ s, x }) => `<li class="row${s === cur ? ' on' : ''}"><button class="hit" data-play="${s}" aria-label="Play ${esc(x[0])}"><span class="badge">${s}</span><span class="tx"><b>${esc(x[0])}</b><small>${esc(x[2])} · ${x[4]} ayahs · ${x[5] === 'M' ? 'Makki' : 'Madani'}</small></span><span class="arn" lang="ar">${esc(x[3])}</span></button><button class="ib" data-add="${s}" aria-label="Add ${esc(x[0])} to a mix"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></li>`).join('') || '<li class="hint">No surah matches that. Try a number from 1 to 114.</li>';
+  $('#sList').innerHTML = rows.map(({ s, x }) => `<li class="row${s === cur ? ' on' : ''}"><button class="hit" data-play="${s}"><span class="sr">Play </span><span class="badge">${s}</span><span class="tx"><b>${esc(x[0])}</b><small>${esc(x[2])} · ${x[4]} ayahs · ${x[5] === 'M' ? 'Makki' : 'Madani'}</small></span><span class="arn" lang="ar">${esc(x[3])}</span></button><button class="ib" data-add="${s}" aria-label="Add ${esc(x[0])} to a mix"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></li>`).join('') || '<li class="hint">No surah matches that. Try a number from 1 to 114.</li>';
 }
 $('#sq').addEventListener('input', renderSurahs);
 $('#sChips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c) { SF.f = c.dataset.f; renderSurahs(); } });
@@ -1073,7 +1075,7 @@ $('#addList').addEventListener('click', (e) => {
 
 /* mixes */
 function renderMixes() {
-  $('#mList').innerHTML = mixes.map((m, i) => `<li class="row${S.mix && S.mix.id === m.id ? ' on' : ''}"><button class="hit" data-i="${i}" aria-label="Play ${esc(m.name)}"><span class="badge">${i < 8 ? 'P' + (i + 1) : '·'}</span><span class="tx"><b>${esc(m.name)}</b><small>${esc(mixSummary(m))}</small></span></button>
+  $('#mList').innerHTML = mixes.map((m, i) => `<li class="row${S.mix && S.mix.id === m.id ? ' on' : ''}"><button class="hit" data-i="${i}"><span class="sr">Play </span><span class="badge">${i < 8 ? 'P' + (i + 1) : '·'}</span><span class="tx"><b>${esc(m.name)}</b><small>${esc(mixSummary(m))}</small></span></button>
     <button class="ib" data-up="${i}" aria-label="Move ${esc(m.name)} up"${i ? '' : ' disabled'}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="ib go" data-edit="${i}" aria-label="Edit ${esc(m.name)}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></button></li>`).join('') || '<li class="hint">No mixes yet. Make one with “+ New mix”.</li>';
 }
@@ -1147,8 +1149,14 @@ $('#bkLoad').addEventListener('click', () => {
   if (!Array.isArray(arr)) { toast("That code isn't a mixes backup"); return; }
   const add = arr.map(cleanMix).filter((m) => m && m.items.length);
   let n = 0;
-  for (const m of add) { if (mixes.some((x) => x.id === m.id)) m.id = newId(); mixes.push(m); n++; }
-  saveMixes(); renderPresets(); renderMixes(); toast(n ? `Added ${n} mix${n > 1 ? 'es' : ''}` : 'No mixes found in that code');
+  const same = (a, b) => a.name === b.name && JSON.stringify([a.items, a.order, a.loop, a.rec]) === JSON.stringify([b.items, b.order, b.loop, b.rec]);
+  let dup = 0;
+  for (const m of add) {
+    if (mixes.some((x) => same(x, m))) { dup++; continue; }   // importing the same backup twice adds nothing twice
+    if (mixes.some((x) => x.id === m.id)) m.id = newId();
+    mixes.push(m); n++;
+  }
+  saveMixes(); renderPresets(); renderMixes(); toast(n ? `Added ${n} mix${n > 1 ? 'es' : ''}` + (dup ? ` (${dup} already here)` : '') : dup ? 'Those mixes are already here' : 'No mixes found in that code');
 });
 $('#bkReset').addEventListener('click', () => {
   let n = 0;
