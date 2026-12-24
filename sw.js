@@ -1,8 +1,9 @@
 /* Tilawa service worker: keeps the app's own files on the phone so it opens fast, and keeps each surah's text
-   once it has been opened, so reading works offline. Recitation audio always streams from the reciters' servers.
+   and each mushaf page once it has been opened, so reading works offline. Recitation audio always streams from the reciters' servers.
    The page itself is fetched fresh first (so new versions arrive at once) and falls back to the stored copy after 4 s or offline. */
-const CACHE = 'tl-shell-11';
+const CACHE = 'tl-shell-12';
 const TEXT = 'tl-text-1';
+const PAGES = 'tl-pages-1';
 const WAIT = 4000;
 const local = (u) => !/^[a-z]+:|^\/\/|^#/i.test(u);
 function assetsIn(html) {
@@ -26,7 +27,7 @@ self.addEventListener('install', (e) => e.waitUntil((async () => {
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k !== CACHE && k !== TEXT) await caches.delete(k);
+  for (const k of await caches.keys()) if (k !== CACHE && k !== TEXT && k !== PAGES) await caches.delete(k);
   await self.clients.claim();
 })()));
 function fresh(req, key) {
@@ -55,6 +56,7 @@ self.addEventListener('fetch', (e) => {
   const home = new URL(self.registration.scope).pathname;
   if (req.mode === 'navigate') { if (url.pathname === home || url.pathname === home + 'index.html') e.respondWith(fresh(req, self.registration.scope)); return; }
   if (/\/data\/text\/\d{3}\.json$/.test(url.pathname)) e.respondWith(stored(req, TEXT));   // the Quran text never changes
+  else if (/\/data\/mushaf\/\d{3}\.bin$/.test(url.pathname)) e.respondWith(stored(req, PAGES));   // nor do the printed pages
   else if (/\.json$|\.webmanifest$/.test(url.pathname)) e.respondWith(fresh(req));
   else e.respondWith(stored(req));
 });

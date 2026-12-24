@@ -13,7 +13,8 @@ Most Quran players start a surah and play it to the end. Tilawa lets you choose 
 - **Ruqyah (ilaj) at one tap.** The **RUQYAH** key plays the ruqyah ayahs and authentic duas straight away, on loop, with nothing to choose first. Each part shows why it is there and where that comes from. See [Ruqyah (ilaj)](#ruqyah-ilaj) below.
 - **Revise what you have memorized.** Play a random ayah from a juz you know, pause, recite the next ayahs yourself, then press Next. Or loop a short range of ayahs until it stays with you.
 - **Hear more of the Quran.** Random passage and random surah bring up parts you don't usually hear. Random surah plays every surah in its range once before it repeats any.
-- **Understand while you listen.** The ayah being recited is on screen in Uthmani script, with the Somali or English translation. The Read view follows along, and you can tap any ayah to play from there.
+- **Understand while you listen.** The ayah being recited is on screen in Uthmani script, with the Somali or English translation. Read opens the printed Madinah mushaf, turns the page with the recitation, and plays from any ayah you tap.
+- **Listen on through the mushaf.** Start at any surah and choose how far to go: that surah only, on to the end of the Quran, or up to a surah and ayah you pick.
 - **Hear different reciters.** Choose from 46 reciters, one for each mix or each surah, or a different one each time.
 - **Simple and private.** Free, with no ads, no account and no cookies; only an anonymous count of where it's used (you can switch it off). It opens in any phone's browser and can sit on the home screen like an app. The text works offline.
 
@@ -26,9 +27,12 @@ Most Quran players start a surah and play it to the end. Tilawa lets you choose 
 - **Random**: one ayah, a passage of 3 to 20 ayahs, or a whole surah, from the whole Quran, Juz Amma, Juz 28–30, Makki or Madani surahs, any juz or within one surah. Random surah plays every surah in its range once before any repeats.
 - **8 presets**: your first 8 mixes. On a phone they sit in one row you can swipe, and the whole player fits one screen (a long ayah scrolls inside its window). Starters: As-Saffat ⇄ Qaf, Random ayah, Random passage, Random surah, Juz Amma shuffle, Ayat al-Kursi + end of Al-Baqarah, Al-Mulk · As-Sajdah, Ya-Sin · Ar-Rahman · Al-Waqi'ah. Also in Mixes: Al-Kahf, the last three surahs, Ruqyah (short), Ruqyah (ilaj) and Al-Baqarah for the home.
 - **46 reciters**: Alafasy, Abdul Basit, Husary, Minshawi, Sudais, Shuraim, Maher, Ghamdi, Shatri, Ajamy, Dossari, Qatami, Muhammad Ayyub, Abdulrashid Ali Sufi and more. Set one for everything, one per mix, one per item, or "a different reciter each time". **Change reciter while playing** with the **QARI** key on the player: turn the wheel (flick it and it glides on, then lands with a soft spring; it clicks as each name passes, and the click can be switched off) or tap a name, and the Qari that lands in the lit band takes over. The ayah playing now starts again in the new voice and everything after it follows.
-- **Mushaf window**: the ayah being recited in Uthmani script, with the Somali or English translation (or both, or Arabic only). **Read** view: the whole surah, follows the recitation, tap any ayah to play from there.
+- **Play on, surah after surah**: tap a surah and choose **This surah only**, **Keep going** (to the end of the mushaf), or **stop where you choose**, at any surah and ayah. See [How to play on from a surah](#how-to-play-on-from-a-surah).
+- **Read: the printed Madinah mushaf**: the 604 pages as the King Fahd Complex prints them, 15 lines to a page, every page ending with a whole ayah, with the juz, hizb, quarter and sajdah marks, in a blue and gold frame. Swipe to turn the page, or let the recitation turn it.
+- **The meaning when you want it**: hidden on the page until you tap **SO** (Somali, English or both), or press and hold one ayah to see only that one.
+- **Mushaf window** on the player: the ayah being recited in Uthmani script, with the Somali or English translation, both, or Arabic only (the TEXT key).
 - Basmala before each surah (not Al-Fatiha or At-Tawbah), sleep timer (15 to 90 minutes, or end of surah), lock-screen and headset controls, carry on where you stopped, backup code for your mixes.
-- Installable on the home screen; the app and every surah text you have opened work offline. Audio needs a connection.
+- Installable on the home screen; the app, every mushaf page and every surah text you have opened work offline. Audio needs a connection.
 
 ## Ruqyah (ilaj)
 
@@ -73,6 +77,27 @@ Sources were checked on sunnah.com and IslamQA (answer 12918, on treating sihr).
 Each recording plays once; the screen says when a dua is said 3 or 7 times. Two more Prophetic ruqyah duas, "Allahumma Rabban-nas, adhhibil-ba's…" (al-Bukhari, Muslim) and "Bismillahi arqik…" (Muslim), are not in the app yet because no open recording of them was found.
 
 In **Mixes**: **Ruqyah (short)** (the Sunnah ayahs only: Al-Fatiha, Ayat al-Kursi, the end of Al-Baqarah and the three Quls) and **Ruqyah (ilaj)** (all the ayahs of the RUQYAH key, without the duas). Tap the pencil next to either to change it. A copy of Ruqyah (ilaj) saved on your phone before this update gets the new list, unless you had edited it.
+
+## How to play on from a surah
+
+Example: listen from Ya-Sin to Az-Zumar ayah 31.
+
+1. Open **Surahs** and tap **Ya-Sin**.
+2. Choose how far to go:
+   - **This surah only** stops after Ya-Sin.
+   - **Keep going** plays Ya-Sin, As-Saffat, Sad and so on, to the end of the mushaf.
+   - **Or stop where you choose**: set *Stop at surah* to 39. Az-Zumar and *Ayah* to 31, then tap **Play to here**. It tells you how many surahs, ayahs and pages that is.
+3. **SKIP** on the player jumps to the next surah. If you close the app, it carries on from the same place, with the same stopping point.
+
+In **Read**, the ▶ key offers the same from the page you are on, and **This page only**. Tapping an ayah plays on from it; in **Aa** you can make a tap stop at the end of the surah instead.
+
+## Reading the mushaf
+
+- **Turn the page**: swipe, use the arrows, or on a computer the arrow keys (left is the next page, as in the book).
+- **Tap** an ayah to play from it. **Press and hold** an ayah to see its meaning without playing it.
+- **SO** shows or hides the meaning under the page.
+- **Tap the blue border** for the page alone on the screen; tap it again to bring the bars back.
+- **Aa**: larger text (one ayah under another, at your own size), Somali, English or both, go to a page or juz, and whether the page turns with the recitation. If you look at another page while it plays, a button takes you back to the ayah.
 
 ## How to make your own mix
 
@@ -129,13 +154,16 @@ Upload every file in this folder to a GitHub repository (or a folder of one), th
 | Recitation of Abdulrashid Ali Sufi (one MP3 per surah, Hafs) | [MP3Quran.net](https://mp3quran.net), streamed directly | Free to use; © the reciter. Not copied here. |
 | His ayah start times (`whole.js`) | [Quran Ayah Timestamps](https://github.com/wsyedr/quran-ayah-timestamps) by Quranically / Sandala Labs, from the MP3Quran.net timing API | CC BY 4.0; changed: every start was checked against the sound and the wrong ones corrected |
 | Backup audio | [Al Quran Cloud CDN](https://alquran.cloud/cdn) (cdn.islamic.network) | Open CDN |
-| Arabic text | Khaled Hosny's [quran-data](https://github.com/khaledhosny/quran-data) (Tanzil base), via [quran-api](https://github.com/fawazahmed0/quran-api) | Verbatim; see the source |
+| Mushaf pages (`data/mushaf/`) | The printed Madinah mushaf, Hafs, 1441H: free digital copy of the [King Fahd Glorious Quran Printing Complex](https://qurancomplex.gov.sa/mushaf-printing) | Free for personal, institutional, website and software use; © the Complex |
+| The place of every ayah on the page | [quran-svg](https://github.com/quran-ws/quran-svg) by Quran.ws | CC BY 4.0; changed: stored in a compact form |
+| Page and line plan, hizb quarters (`mushafplan.js`) | [quran-text](https://www.npmjs.com/package/@quran.ws/text) by Quran.ws, and [quran-meta](https://github.com/quran-center/quran-meta) | CC BY 4.0, and MIT |
+| Arabic text (player and larger text) | Khaled Hosny's [quran-data](https://github.com/khaledhosny/quran-data) (Tanzil base), via [quran-api](https://github.com/fawazahmed0/quran-api) | Verbatim; see the source |
 | Somali translation | Mahmud Muhammad Abduh, via [Tanzil](https://tanzil.net) and quran-api | Tanzil translation terms |
 | English translation | Sahih International, via Tanzil and quran-api | Tanzil translation terms |
 | Dua audio and text | Hisn al-Muslim (Sa'id ibn Wahf al-Qahtani), hisnmuslim.com recordings via the open [Adhkar-json](https://github.com/Alsarmad/Adhkar-json) collection, in `dua/` | Shared freely for da'wah; credit kept here |
-| Fonts | Amiri Quran, Chakra Petch, Share Tech Mono, Audiowide (in `fonts/`) | SIL Open Font License |
+| Fonts | Amiri Quran, Literata, Chakra Petch, Share Tech Mono, Audiowide (in `fonts/`) | SIL Open Font License |
 
-`tools/build_data.py` rebuilds `meta.js` and `data/text/*.json` from quran-api's files. `tools/make_icons.py` draws the icons.
+`tools/build_data.py` rebuilds `meta.js` and `data/text/*.json` from quran-api's files. `tools/build_mushaf.py` makes the page files from quran-svg; how they were checked is in [`data/mushaf/README.md`](data/mushaf/README.md). `tools/make_icons.py` draws the icons.
 
 ## Privacy and security
 
@@ -145,8 +173,8 @@ No accounts, no cookies, no ads. Mixes and settings stay in your own browser. A 
 
 ## Tests
 
-- `node --test tests/engine.test.js tests/mp3.test.js`: the mix engine (orders, loop, basmala, juz, random ranges, shuffle bag, reciters, duas, resume, live order changes, audio sources, ayah positions in full-surah files, every text file) and the MP3 joiner.
-- `python3 tests/e2e.py http://127.0.0.1:8765 shots/`: the whole app in headless Chromium with simulated recitation servers, in every case: servers that allow downloading ahead, only the CDN allowing it, none allowing it, and missing files; plus the Qari wheel by mouse, keyboard and touch, the Player fitting one screen on iPhone sizes (SE to Pro Max, Safari and home screen), a reciter who comes as one file per surah, and the anonymous counts (what is sent, what never is, and the off switch). Serve the folder first, e.g. `python3 -m http.server 8765`.
+- `node --test tests/*.test.js`: every mushaf page file (all 6,236 ayahs, each with its place and medallion), the page, juz, hizb and heading plan; the mix engine (orders, loop, basmala, juz, random ranges, shuffle bag, reciters, duas, resume, live order changes, audio sources, ayah positions in full-surah files, every text file) and the MP3 joiner.
+- `python3 tests/e2e.py http://127.0.0.1:8765 shots/`: the whole app in headless Chromium with simulated recitation servers, in every case: servers that allow downloading ahead, only the CDN allowing it, none allowing it, and missing files; plus the Qari wheel by mouse, keyboard and touch, the Player fitting one screen on iPhone sizes (SE to Pro Max, Safari and home screen), a reciter who comes as one file per surah, the printed mushaf (turning pages, marks, the meaning, full page, larger text, fitting on phones, iPad and computer), playing on to a chosen ayah, and the anonymous counts (what is sent, what never is, and the off switch). Serve the folder first, e.g. `python3 -m http.server 8765`.
 
 ## Known limits
 

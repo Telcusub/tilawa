@@ -16,11 +16,14 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem('tl.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('tl.' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const set = Object.assign({ rec: 'alafasy', lang: 'so', light: 'green', vol: 1, lite: false, basm: true, fs: 28, follow: true, click: true }, LS.get('set', {}));
+const set = Object.assign({ rec: 'alafasy', lang: 'so', light: 'green', vol: 1, lite: false, basm: true, fs: 28, follow: true, click: true, tl: 'so', mean: false, rmode: 'page', cont: 'on', page: 1 }, LS.get('set', {}));
 if (!(REC[set.rec] || set.rec === 'rot')) set.rec = 'alafasy';
 if (!['so', 'en', 'both', 'off'].includes(set.lang)) set.lang = 'so';
 set.fs = clamp(+set.fs || 28, 18, 48); set.vol = clamp(+set.vol, 0, 1); if (isNaN(set.vol)) set.vol = 1;
 set.light = set.light === 'amber' ? 'amber' : 'green'; set.lite = !!set.lite; set.basm = set.basm !== false; set.follow = set.follow !== false;
+if (!['so', 'en', 'both'].includes(set.tl)) set.tl = 'so';     // the meaning's language when it is shown
+if (set.lang !== 'off') set.tl = set.lang;
+set.mean = !!set.mean; set.rmode = set.rmode === 'list' ? 'list' : 'page'; set.cont = set.cont === 'surah' ? 'surah' : 'on'; set.page = clamp(set.page | 0, 1, 604);
 const saveSet = () => LS.set('set', set);
 
 const STARTER = [
@@ -443,11 +446,11 @@ function text(s) {
   TXT.set(s, p);
   return p;
 }
-function trHtml(d, i) {
+function trHtml(d, i, lang = set.lang) {
   if (!d) return '';
   const out = [];
-  if (set.lang === 'so' || set.lang === 'both') out.push(`<p class="tr" lang="so">${esc(d.so[i])}</p>`);
-  if (set.lang === 'en' || set.lang === 'both') out.push(`<p class="tr" lang="en">${esc(d.en[i])}</p>`);
+  if (lang === 'so' || lang === 'both') out.push(`<p class="tr" lang="so">${esc(d.so[i])}</p>`);
+  if (lang === 'en' || lang === 'both') out.push(`<p class="tr" lang="en">${esc(d.en[i])}</p>`);
   return out.join('');
 }
 const trackName = (t) => (t.d ? `Dua · ${DUAS[t.d].t}` : t.a ? `${sName(t.s)} ${t.s}:${t.a}` : `${sName(t.s)} · Basmala`);
@@ -464,19 +467,25 @@ async function renderAyah() {
   if (!t) { boxes.forEach((b) => (b.innerHTML = '<p class="empty-hint">Tap a preset below, or press play.</p>')); return; }
   if (t.d) {
     const du = DUAS[t.d], nDua = RUQYAH_PARTS.filter((x) => x[0].k === 'd'), at = nDua.findIndex((x) => x[0].d === t.d) + 1;
-    const html = `<div class="mhead"><span>Ruqyah · Dua ${at || ''}${at ? ' of ' + nDua.length : ''}</span><b>${esc(du.ref)}</b></div>`
-      + `<p class="ar dua" lang="ar">${esc(du.ar)}</p>${set.lang === 'off' ? '' : `<p class="tr" lang="en">${esc(du.en)}</p>`}<p class="ref">${esc(du.n)}</p>`;
+    const html = `<div class="mplate"><b lang="en">Ruqyah · Dua ${at || ''}${at ? ' of ' + nDua.length : ''}</b></div>`
+      + `<p class="ar dua" lang="ar">${esc(du.ar)}</p>${set.lang === 'off' ? '' : `<p class="tr" lang="en">${esc(du.en)}</p>`}<p class="ref rsrc">${esc(du.ref)}</p><p class="ref">${esc(du.n)}</p>`;
     boxes.forEach((b) => { b.innerHTML = html; b.scrollTop = 0; });
     return;
   }
   const [d, f] = await Promise.all([text(t.s), t.a === 0 ? text(1) : null]);
   if ((S.cur || S.preview) !== t) return;
-  const head = `<div class="mhead"><span>${esc(sName(t.s))} ${t.a ? t.s + ':' + t.a : '· Basmala'}</span><b>${SAJ.has(t.s + ':' + t.a) ? '۩ Sajdah' : ''}</b></div>`;
+  const head = `<span class="sr">${esc(sName(t.s))} ${t.a ? t.s + ':' + t.a : '· Basmala'}</span><div class="mplate"><b lang="ar" dir="rtl">سورة ${Mushaf.NAME[t.s - 1]}</b></div>`;
+  const saj = SAJ.has(t.s + ':' + t.a) ? '<p class="mnote">۩ Sajdah</p>' : '';
   let body;
   if (t.a === 0) body = `<p class="ar" lang="ar">${esc(BASMALA)}</p>${trHtml(f, 0)}`;
-  else if (d) body = `<p class="ar" lang="ar">${esc(d.ar[t.a - 1])} <span class="n">۝${arNum(t.a)}</span></p>${trHtml(d, t.a - 1)}`;
+  else if (d) body = `<p class="ar" lang="ar">${esc(d.ar[t.a - 1])} <span class="n">۝${arNum(t.a)}</span></p>${saj}${trHtml(d, t.a - 1)}`;
   else body = '<p class="empty-hint">The text needs a connection the first time a surah is opened.</p>';
   boxes.forEach((b) => { b.innerHTML = head + body + ruqyahNote(t); b.scrollTop = 0; });   // a long ayah scrolls inside its window: start each one at the top
+}
+
+{ // on a short screen the ayah window drops its heading plate and narrows its border, to leave room for the ayah
+  const ro = new ResizeObserver((es) => { for (const e of es) { const h = e.target.offsetHeight; if (h) e.target.classList.toggle('sm', h < (e.target.classList.contains('sm') ? 236 : 220)); } });
+  ro.observe($('#mushaf')); ro.observe($('#mushaf2'));
 }
 
 /* ---------- LCD ---------- */
@@ -670,7 +679,8 @@ $('#kLoop').addEventListener('click', () => {
 });
 $('#kLang').addEventListener('click', () => {
   const ls = ['so', 'en', 'both', 'off'];
-  set.lang = ls[(ls.indexOf(set.lang) + 1) % ls.length]; saveSet();
+  set.lang = ls[(ls.indexOf(set.lang) + 1) % ls.length]; if (set.lang !== 'off') set.tl = set.lang;
+  saveSet();
   toast({ so: 'Somali translation', en: 'English translation', both: 'Somali and English', off: 'Arabic only' }[set.lang]);
   ui(); renderAyah(); if (curView === 'vRead') renderRead();
 });
@@ -682,7 +692,7 @@ $('#kSleep').addEventListener('click', () => {
 });
 function applyLight() { if (set.light === 'amber') document.documentElement.setAttribute('data-light', 'amber'); else document.documentElement.removeAttribute('data-light'); }
 $('#kLight').addEventListener('click', () => { set.light = set.light === 'amber' ? 'green' : 'amber'; saveSet(); applyLight(); });
-$('#home').addEventListener('click', () => { const t = S.cur || S.preview; if (t && !t.d) { R.s = t.s; show('vRead'); } else toast(t ? 'Ruqyah dua playing' : 'Pick a preset to start'); });
+$('#home').addEventListener('click', () => { const t = S.cur || S.preview; if (t && !t.d) openMushaf(t.s, t.a); else toast(t ? 'Ruqyah dua playing' : 'Pick a preset to start'); });
 function liveOrder(o) {                  // new order straight away: the rest of this round is re-planned after the item playing now
   const k = S.hist.findIndex((t, i) => i > S.hi && t.first);
   if (k > 0 && S.cur && S.cur.st) {
@@ -718,7 +728,9 @@ $$('.sheet').forEach((s) => {
 document.addEventListener('keydown', (e) => {
   const open = $$('.sheet').find((s) => !s.hidden);
   if (e.key === 'Escape' && open) { closeSheet(open); return; }
+  if (e.key === 'Escape' && document.body.classList.contains('mfull')) { fullPage(false); return; }
   if (open || /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) return;
+  if (curView === 'vRead' && set.rmode === 'page' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); turn(e.key === 'ArrowLeft' ? 1 : -1); return; }
   if (e.key === ' ') { e.preventDefault(); toggle(); }
   else if (e.key === 'ArrowRight') $('#next').click();
   else if (e.key === 'ArrowLeft') back();
@@ -1082,7 +1094,8 @@ function show(v) {
   $$('.nav').forEach((b) => b.setAttribute('aria-current', String(b.dataset.v === v)));
   if (v === 'vSurah') renderSurahs();
   if (v === 'vMix') renderMixes();
-  if (v === 'vRead') { if (S.cur && !S.cur.d && set.follow && R.s !== S.cur.s && !R.pinned) R.s = S.cur.s; R.pinned = false; renderRead(); }
+  document.body.classList.toggle('reading', v === 'vRead');
+  if (v === 'vRead') enterRead(); else fullPage(false);
   dock();
   try { history.replaceState(null, '', v === 'vPlay' ? location.pathname + location.search : '#' + { vSurah: 'surahs', vMix: 'mixes', vRead: 'read' }[v]); } catch (e) {}
 }
@@ -1099,7 +1112,7 @@ function renderSurahs() {
   if (SF.f === 'juz') {
     const rows = JUZ.map(([s, a], i) => ({ j: i + 1, s, a })).filter((r) => !q || String(r.j) === q || norm(sName(r.s)).includes(nq));
     $('#sCount').textContent = rows.length + ' juz';
-    $('#sList').innerHTML = rows.map((r) => `<li class="row${S.cur && !S.cur.d && juzOf(S.cur.s, Math.max(1, S.cur.a)) === r.j ? ' on' : ''}"><button class="hit" data-juz="${r.j}"><span class="badge">${r.j}</span><span class="tx"><b>Juz ${r.j}</b><small>Starts at ${esc(sName(r.s))} ${r.s}:${r.a}</small></span></button></li>`).join('');
+    $('#sList').innerHTML = rows.map((r) => `<li class="row${S.cur && !S.cur.d && juzOf(S.cur.s, Math.max(1, S.cur.a)) === r.j ? ' on' : ''}"><button class="hit" data-juz="${r.j}" aria-haspopup="dialog"><span class="badge">${r.j}</span><span class="tx"><b>Juz ${r.j}</b><small>Starts at ${esc(sName(r.s))} ${r.s}:${r.a}</small></span></button></li>`).join('');
     return;
   }
   const bare = (v) => norm(v).replace(/^(al|an|as|at|ad|ar|az|ash|adh|ath)(?=..)/, '');
@@ -1116,14 +1129,14 @@ function renderSurahs() {
     return true;
   }).map((r) => Object.assign(r, { sc: q ? score(r) : 0 })).filter((r) => r.sc < 9).sort((a, b) => a.sc - b.sc || a.s - b.s);
   $('#sCount').textContent = rows.length === 1 ? '1 surah' : rows.length + ' surahs';
-  $('#sList').innerHTML = rows.map(({ s, x }) => `<li class="row${s === cur ? ' on' : ''}"><button class="hit" data-play="${s}"><span class="sr">Play </span><span class="badge">${s}</span><span class="tx"><b>${esc(x[0])}</b><small>${esc(x[2])} · ${x[4]} ayahs · ${x[5] === 'M' ? 'Makki' : 'Madani'}</small></span><span class="arn" lang="ar">${esc(x[3])}</span></button><button class="ib" data-add="${s}" aria-label="Add ${esc(x[0])} to a mix"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></li>`).join('') || '<li class="hint">No surah matches that. Try a number from 1 to 114.</li>';
+  $('#sList').innerHTML = rows.map(({ s, x }) => `<li class="row${s === cur ? ' on' : ''}"><button class="hit" data-play="${s}" aria-haspopup="dialog"><span class="sr">Play </span><span class="badge">${s}</span><span class="tx"><b>${esc(x[0])}</b><small>${esc(x[2])} · ${x[4]} ayahs · ${x[5] === 'M' ? 'Makki' : 'Madani'}</small></span><span class="arn" lang="ar">${esc(x[3])}</span></button><button class="ib" data-add="${s}" aria-label="Add ${esc(x[0])} to a mix"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></li>`).join('') || '<li class="hint">No surah matches that. Try a number from 1 to 114.</li>';
 }
 $('#sq').addEventListener('input', renderSurahs);
 $('#sChips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c) { SF.f = c.dataset.f; renderSurahs(); } });
 $('#sList').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.play) { const s = +b.dataset.play; startMix(adhoc(`${s} ${sName(s)}`, [{ k: 's', s }])); renderSurahs(); }
-  if (b.dataset.juz) { const j = +b.dataset.juz; startMix(adhoc(`Juz ${j}`, [{ k: 'j', j }])); renderSurahs(); }
+  if (b.dataset.play) openPlaySurah(+b.dataset.play);
+  if (b.dataset.juz) openPlayJuz(+b.dataset.juz);
   if (b.dataset.add) openAdd(+b.dataset.add);
 });
 let addS = 1;
@@ -1156,45 +1169,412 @@ $('#mList').addEventListener('click', (e) => {
   else if (b.dataset.i) startMix(mixes[+b.dataset.i]);
 });
 
-/* read */
-const R = { s: S.preview ? S.preview.s : 1, pinned: false };
-$('#rSel').innerHTML = surahOpts(R.s);
-async function renderRead() {
-  const s = R.s;
-  $('#rSel').value = s;
-  $('#follow').checked = set.follow;
-  const d = await text(s);
+/* ---------- play from here: this surah only, on through the mushaf, or up to a chosen ayah ---------- */
+const lastAyah = (s) => COUNT[s - 1];
+const at1 = (s, a) => `${sName(s)} ${s}:${a}`;
+function spanItems(s, a, e, b) {         // one item for each surah, so Skip goes to the next surah
+  const out = [];
+  for (let x = s; x <= e; x++) {
+    const from = x === s ? a : 1, to = x === e ? b : lastAyah(x);
+    out.push(from === 1 && to === lastAyah(x) ? { k: 's', s: x } : { k: 'r', s: x, a: from, b: to });
+  }
+  return out;
+}
+function playSpan(s, a, e, b) {
+  a = clamp(a, 1, lastAyah(s)); b = clamp(b, 1, lastAyah(e));
+  if (Mushaf.no(e, b) < Mushaf.no(s, a)) { e = s; b = lastAyah(s); }
+  const whole = a === 1 && b === lastAyah(s), start = a === 1 ? sName(s) : at1(s, a);
+  const name = s === e ? (whole ? `${s} ${sName(s)}` : b === lastAyah(s) ? `${sName(s)} from ${s}:${a}` : `${sName(s)} ${s}:${a}–${b}`)
+    : e === 114 && b === 6 ? `${start} → end of the mushaf` : `${start} → ${b === lastAyah(e) ? sName(e) : at1(e, b)}`;
+  startMix(adhoc(name, spanItems(s, a, e, b)));
+}
+function stopPoint() {                   // where the span playing now ends, if that is what is playing
+  const m = S.mix;
+  if (!m || m.id !== 'adhoc' || !m.items.length || m.items.some((it) => it.k !== 's' && it.k !== 'r')) return null;
+  const f = m.items[0], l = m.items[m.items.length - 1];
+  return { from: Mushaf.no(f.s, f.k === 'r' ? f.a : 1), e: l.s, b: l.k === 'r' ? l.b : lastAyah(l.s) };
+}
+function playFrom(s, a) {                // an ayah was tapped: go on from there, and keep a stopping point already chosen
+  const p = stopPoint(), g = Mushaf.no(s, a);
+  if (p && S.want && g >= p.from && g <= Mushaf.no(p.e, p.b)) { playSpan(s, a, p.e, p.b); return; }
+  if (set.cont === 'on') playSpan(s, a, 114, 6); else playSpan(s, a, s, lastAyah(s));
+}
+const PL = { s: 1, a: 1, picks: [] };
+const pageRange = (g1, g2) => { const p = Mushaf.pageOf(...Mushaf.ayah(g1)), q = Mushaf.pageOf(...Mushaf.ayah(g2)); return p === q ? `page ${p}` : `pages ${p} to ${q}`; };
+function openPlay(o) {
+  Object.assign(PL, { s: o.s, a: o.a, picks: o.picks, freeStart: !!o.freeStart });
+  $('#shPlayT').textContent = o.title;
+  $('#plSub').textContent = o.sub;
+  const tri = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>';
+  const on = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M3 5v14l9-7zM12 5v14l9-7z" fill="currentColor"/></svg>';
+  $('#plPick').innerHTML = o.picks.map((p, i) => `<button data-i="${i}">${p.on ? on : tri}<span><b>${esc(p.t)}</b><small>${esc(p.d)}</small></span></button>`).join('');
+  $('#plFromW').hidden = !o.freeStart;
+  $('#plFrom').innerHTML = o.freeStart ? ayahOpts(o.s, 1, o.a) : '';
+  $('#plTo').innerHTML = SURAH.map((x, i) => (i + 1 >= o.s ? `<option value="${i + 1}">${i + 1}. ${esc(x[0])}</option>` : '')).join('');
+  $('#plTo').value = Math.min(114, o.s + 1);
+  stopAyahs(true); plSum();
+  $('#plMore').hidden = !o.freeStart;
+  openSheet('shPlay');
+}
+const ayahOpts = (s, from, cur) => Array.from({ length: lastAyah(s) - from + 1 }, (_, i) => `<option value="${from + i}"${from + i === cur ? ' selected' : ''}>${from + i}</option>`).join('');
+function stopAyahs(end) {                // the ayahs you can stop at: never before the start
+  const e = +$('#plTo').value, sel = $('#plToA'), was = +sel.value, from = e === PL.s ? PL.a : 1;
+  sel.innerHTML = ayahOpts(e, from, end ? lastAyah(e) : clamp(was, from, lastAyah(e)));
+}
+function plSum() {
+  const e = +$('#plTo').value, b = +$('#plToA').value, g1 = Mushaf.no(PL.s, PL.a), g2 = Mushaf.no(e, b), n = g2 - g1 + 1, k = e - PL.s + 1;
+  $('#plSum').textContent = `${at1(PL.s, PL.a)} to ${at1(e, b)}: ${k > 1 ? k + ' surahs, ' : ''}${n} ayah${n > 1 ? 's' : ''}, ${pageRange(g1, g2)}.`;
+}
+const toEnd = (s, a) => ({ t: 'Keep going', d: s === 114 ? 'To the end of the mushaf' : `${a > 1 ? at1(s, a) : sName(s)} to An-Nas, the end of the mushaf`, e: 114, b: 6, on: true });
+function juzEnd(s, a) {                  // the end of the juz this ayah is in
+  const j = juzOf(s, a), g = j === 30 ? 6236 : Mushaf.no(...JUZ[j]) - 1, [e, b] = Mushaf.ayah(g);
+  return { t: `To the end of Juz ${j}`, d: at1(e, b), e, b, on: true, g };
+}
+function openPlaySurah(s) {
+  const n = lastAyah(s), j = juzEnd(s, 1), picks = [{ t: 'This surah only', d: `${n} ayahs`, e: s, b: n }];
+  if (s < 114) picks.push(toEnd(s, 1));
+  if (j.g > Mushaf.no(s, n)) picks.push(j);
+  openPlay({ title: `${s}. ${sName(s)}`, sub: `${SURAH[s - 1][2]} · ${n} ayahs · page ${Mushaf.pageOf(s, 1)}`, s, a: 1, picks, freeStart: true });
+}
+function openPlayJuz(j) {
+  const [s, a] = JUZ[j - 1], e = juzEnd(s, a);
+  openPlay({ title: `Juz ${j}`, sub: `${at1(s, a)} to ${at1(e.e, e.b)}`, s, a, picks: [{ t: 'This juz only', d: `Stops at ${at1(e.e, e.b)}`, e: e.e, b: e.b }].concat(j < 30 ? [toEnd(s, a)] : []) });
+}
+function openPlayPage() {
+  const p = R.p, [s, a] = Mushaf.firstOf(p), [e, b] = Mushaf.lastOf(p), j = juzEnd(s, a);
+  const picks = [{ t: 'This page only', d: `${at1(s, a)} to ${e === s ? b : at1(e, b)}`, e, b }];
+  if (Mushaf.no(s, lastAyah(s)) > Mushaf.no(e, b)) picks.push({ t: `To the end of ${sName(s)}`, d: at1(s, lastAyah(s)), e: s, b: lastAyah(s), on: true });
+  if (j.g > Mushaf.no(e, b)) picks.push(j);
+  picks.push(toEnd(s, a));
+  openPlay({ title: `Page ${p}`, sub: `Starts at ${at1(s, a)}. To start at another ayah, tap it on the page.`, s, a, picks });
+}
+function goPlay(e, b) { closeSheet($('#shPlay')); playSpan(PL.s, PL.a, e, b); if (curView === 'vSurah') renderSurahs(); if (curView === 'vRead') { R.away = false; markRead(true); } }
+$('#plPick').addEventListener('click', (ev) => { const x = ev.target.closest('button'); if (x) { const p = PL.picks[+x.dataset.i]; goPlay(p.e, p.b); } });
+$('#plTo').addEventListener('change', () => { stopAyahs(true); plSum(); });
+$('#plToA').addEventListener('change', plSum);
+$('#plFrom').addEventListener('change', (e) => { PL.a = +e.target.value; stopAyahs(false); plSum(); });
+$('#plGo').addEventListener('click', () => goPlay(+$('#plTo').value, +$('#plToA').value));
+$('#plRead').addEventListener('click', () => { closeSheet($('#shPlay')); openMushaf(PL.s, PL.a, true); });
+$('#plAdd').addEventListener('click', () => { closeSheet($('#shPlay')); openAdd(PL.s); });
+
+/* ---------- read: the printed mushaf, page by page ----------
+   604 slots side by side, right to left like the book; only the page on screen and its neighbours are filled. */
+const R = { p: set.page, s: 0, away: false, hold: null, goal: 0, built: false, w: 0, sel: 0 };
+const MF = $('#mFlow'), PG = new Map();
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const slot = (p) => MF.children[p - 1];
+const JUZ_AR = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'];
+const juzName = (j) => {                 // الجزء التاسع والعشرون
+  if (j <= 10) return JUZ_AR[j - 1];
+  if (j === 20) return 'العشرون'; if (j === 30) return 'الثلاثون';
+  const u = j % 10 === 1 ? 'الحادي' : JUZ_AR[j % 10 - 1];
+  return j < 20 ? u + ' عشر' : u + ' والعشرون';
+};
+function pageData(p) {                   // decoded pages, the last dozen kept
+  if (PG.has(p)) { const v = PG.get(p); PG.delete(p); PG.set(p, v); return v; }
+  const v = fetch(`data/mushaf/${pad3(p)}.bin`).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(Mushaf.decode).catch(() => { PG.delete(p); return null; });
+  PG.set(p, v);
+  if (PG.size > 12) PG.delete(PG.keys().next().value);
+  return v;
+}
+function buildRead() {
+  if (R.built) return;
+  R.built = true;
+  const f = document.createDocumentFragment();
+  for (let p = 1; p <= Mushaf.PAGES; p++) { const e = document.createElement('div'); e.className = 'mp'; e.dataset.p = p; f.append(e); }
+  MF.append(f);
+}
+/* Size: as wide as the screen allows, a little smaller if that lets the whole page show at once */
+function fitPages() {
+  const W = MF.clientWidth, H = MF.clientHeight;
+  if (!W || !H) return false;
+  const wide = W >= 700, b = clamp(Math.round(W * 0.042), 11, 22), tb = wide ? 32 : 26, pd = wide ? 12 : 5, m = wide ? 16 : 5, k = 544 / 334;
+  const byW = W - 2 * (b + pd + m), byH = (H - 2 * (tb + pd) - (wide ? 24 : 6)) / k;
+  const aw = Math.floor(Math.min(byW, Math.max(byH, wide ? Math.min(H < 420 ? 460 : 360, byW) : byW * 0.775)));
+  const st = MF.style, key = [aw, b, tb, pd].join();
+  st.setProperty('--aw', aw + 'px'); st.setProperty('--ah', Math.round(aw * k) + 'px'); st.setProperty('--b', b + 'px'); st.setProperty('--tb', tb + 'px'); st.setProperty('--pd', pd + 'px');
+  const changed = R.fit !== key; R.fit = key;
+  return changed;
+}
+const pct = (v) => +(v * 100).toFixed(3) + '%';
+function pageHtml(p, pg) {
+  const c = Mushaf.crop(p), [s1, a1] = Mushaf.firstOf(p), g1 = Mushaf.no(s1, a1), q1 = Mushaf.quarterOf(g1), X = (x) => pct((x - c.x) / c.w), Y = (y) => pct((y - c.y) / c.h);
+  const heads = Mushaf.headsOn(p).map((h) => {
+    const hh = p < 3 ? 32 : 34;
+    return `<div class="mh" style="top:${Y(h.y - hh / 2)};height:${pct(hh / c.h)}" aria-hidden="true"><i></i></div>`;
+  }).join('');
+  const ays = pg.ayahs.map((o) => `<div class="ay" role="button" tabindex="0" data-s="${o.s}" data-a="${o.a}" aria-label="${esc(sName(o.s))}, ayah ${o.a}${SAJ.has(o.s + ':' + o.a) ? ', sajdah' : ''}">${o.r.map(([x, y, w, h]) => `<i style="left:${X(x)};top:${Y(y)};width:${pct(w / c.w)};height:${pct(h / c.h)}"></i>`).join('')}</div>`).join('');
+  const side = p % 2 ? 'right' : 'left', other = p % 2 ? 'left' : 'right', out = 'calc(-1 * (var(--b) + var(--pd) + 4px))', used = new Set();
+  const mk = (y, cls, lines, label) => {   // a mark in the outer margin, level with its line
+    const row = Math.round((y - c.y) / Mushaf.LINE), sd = used.has(row) ? other : side; used.add(row);
+    return `<div class="mq2 ${cls}" style="top:${Y(y)};${sd}:${out}" role="img" aria-label="${label}">${lines.map((l) => `<span>${l}</span>`).join('')}</div>`;
+  };
+  const qs = Mushaf.quartersOn(p).map(({ q, s, a }) => {
+    const o = pg.ayahs.find((z) => z.s === s && z.a === a), hz = (q >> 2) + 1, y = o.r[0][1] + (p < 3 ? 15 : 18);
+    if (q % 8 === 0) return mk(y, 'j', ['الجزء', arNum(q / 8 + 1)], `Juz ${q / 8 + 1} starts here`);
+    if (q % 4 === 0) return mk(y, '', ['الحزب', arNum(hz)], `Hizb ${hz} starts here`);
+    return mk(y, '', [['ربع'], ['نصف'], ['ثلاثة', 'أرباع']][q % 4 - 1].concat('الحزب'), `${['A quarter', 'Half', 'Three quarters'][q % 4 - 1]} of Hizb ${hz}`);
+  }).join('');
+  const sj = pg.ayahs.filter((o) => SAJ.has(o.s + ':' + o.a)).map((o) => { const l = o.r[o.r.length - 1]; return mk(l[1] + l[3] - 18, 'sj', ['سجدة'], 'Sajdah'); }).join('');
+  return `<div class="mpg"><div class="mb" lang="ar"><span>سورة ${Mushaf.NAME[s1 - 1]}</span><i></i><span>الجزء ${juzName((q1 >> 3) + 1)}</span></div>`
+    + `<div class="mi"><div class="ma">${heads}${ays}<canvas aria-hidden="true"></canvas>${qs}${sj}</div></div>`
+    + `<div class="mb" lang="ar"><span>الحزب ${arNum((q1 >> 2) + 1)}</span><b aria-label="Page ${p}">${arNum(p)}</b><i></i></div></div>`;
+}
+function draw(p, pg) {
+  const cv = slot(p).querySelector('canvas');
+  if (!cv || !cv.clientWidth) return;
+  const k = Math.min(3, Math.max(2, devicePixelRatio || 1)), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  Mushaf.paint(cv, pg, p, { ink: '#171a22', num: '#1c3f78', gold: '#a47a22' });
+}
+async function fill(p) {
+  const e = slot(p);
+  if (!e || e.dataset.on) return;
+  e.dataset.on = '1'; e.innerHTML = '<p class="mload">Page ' + p + '</p>';
+  const pg = await pageData(p);
+  if (!e.dataset.on) return;             // turned away meanwhile
+  if (!pg) { e.dataset.on = ''; e.innerHTML = '<p class="mload">This page needs a connection the first time it is opened.<br><br><button class="btn sm" data-again>Try again</button></p>'; return; }
+  e.innerHTML = pageHtml(p, pg); e.pg = pg;
+  draw(p, pg); marks(p);
+}
+function around(p) {                     // fill this page and its neighbours, empty the rest
+  for (const e of $$('.mp[data-on="1"]', MF)) if (Math.abs(+e.dataset.p - p) > 2) { e.dataset.on = ''; e.innerHTML = ''; e.pg = null; }
+  fill(p).then(() => { if (R.p === p) { fill(p + 1); fill(p - 1); } });
+  for (let q = Math.max(1, p - 2); q <= Math.min(Mushaf.PAGES, p + 2); q++) slot(q).inert = q !== p;
+}
+const pageNow = () => clamp(Math.round(Math.abs(MF.scrollLeft) / MF.clientWidth) + 1, 1, Mushaf.PAGES);
+function goPage(p, smooth) {
+  p = clamp(p | 0, 1, Mushaf.PAGES); buildRead();
+  const far = Math.abs(p - R.p) > 1, w = MF.clientWidth;
+  R.goal = p; onPage(p);
+  if (!w) return;
+  const x = -(p - 1) * w;
+  if (Math.abs(MF.scrollLeft - x) < 1) { R.goal = 0; return; }
+  MF.scrollTo({ left: x, behavior: smooth && !far && !calm() ? 'smooth' : 'instant' });
+}
+const turn = (d) => goPage((R.goal || R.p) + d, true);
+function onPage(p) {
+  R.p = p; around(p);
+  const [s] = Mushaf.firstOf(p), here = [s].concat(Mushaf.headsOn(p).map((h) => h.s));
+  if (!here.includes(R.sel)) R.sel = s;
+  $('#rSel').value = R.sel; R.s = R.sel;
+  if (set.page !== p) { set.page = p; saveSet(); }
+  $('#rNext').disabled = $('#mfNext').disabled = p === Mushaf.PAGES; $('#rPrev').disabled = $('#mfPrev').disabled = p === 1;
+  backBtn(); renderMean();
+}
+let sf = 0;
+MF.addEventListener('scroll', () => {
+  if (sf) return;
+  sf = requestAnimationFrame(() => {
+    sf = 0;
+    if (!MF.clientWidth || R.resizing) return;
+    const p = pageNow();
+    if (R.goal) { if (p === R.goal && Math.abs(Math.abs(MF.scrollLeft) - (p - 1) * MF.clientWidth) < 2) R.goal = 0; return; }
+    if (p === R.p) return;
+    R.hold = null;
+    const t = playing(); R.away = !!t && Mushaf.pageOf(t.s, t.a) !== p;      // you turned the page yourself: the recitation won't pull you back
+    onPage(p);
+  });
+}, { passive: true });
+MF.addEventListener('scrollend', () => { R.goal = 0; });
+MF.addEventListener('pointerdown', () => { R.goal = 0; }, { passive: true });
+new ResizeObserver(() => {               // turned the phone, or the meaning strip opened
+  if (curView !== 'vRead' || set.rmode !== 'page' || !MF.clientWidth) return;
+  const w = MF.clientWidth, moved = R.w !== w;
+  if (!fitPages() && !moved) return;
+  R.w = w; R.resizing = true;
+  MF.scrollTo({ left: -(R.p - 1) * w, behavior: 'instant' });
+  for (const e of $$('.mp[data-on="1"]', MF)) if (e.pg) draw(+e.dataset.p, e.pg);
+  requestAnimationFrame(() => { R.resizing = false; inView(); });
+}).observe(MF);
+const playing = () => { const t = S.cur; return t && !t.d ? { s: t.s, a: Math.max(1, t.a) } : null; };
+function marks(p) {                      // colour the ayah being recited, and one being held
+  const e = slot(p), t = playing();
+  $$('.ay', e).forEach((x) => {
+    const is = (o) => !!o && +x.dataset.s === o.s && +x.dataset.a === o.a;
+    x.classList.toggle('on', is(t)); x.classList.toggle('hold', is(R.hold) && !is(t));
+    if (is(t)) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current');
+  });
+}
+function inView() {                      // when the page is taller than its space, keep the recited ayah in sight
+  const e = slot(R.p), on = e && e.querySelector('.ay.on');
+  if (!on || e.scrollHeight <= e.clientHeight + 2 || !set.follow || R.away) return;
+  const b = e.getBoundingClientRect(), rs = $$('i', on).map((x) => x.getBoundingClientRect()), top = Math.min(...rs.map((r) => r.top)), bot = Math.max(...rs.map((r) => r.bottom));
+  let d = 0;
+  if (bot > b.bottom - 34) d = Math.min(bot - b.bottom + 34, top - b.top - 34); else if (top < b.top + 34) d = top - b.top - 34;
+  if (Math.abs(d) > 2) e.scrollBy({ top: d, behavior: calm() ? 'instant' : 'smooth' });
+}
+function backBtn() {
+  const t = playing(), p = t ? Mushaf.pageOf(t.s, t.a) : 0, b = $('#mBack');
+  b.hidden = set.rmode !== 'page' || !S.want || !p || p === R.p;
+  if (!b.hidden) b.textContent = `Back to ${sName(t.s)} ${t.s}:${t.a}`;
+}
+$('#mBack').addEventListener('click', () => { const t = playing(); if (!t) return; R.away = false; R.hold = null; goPage(Mushaf.pageOf(t.s, t.a), true); marks(R.p); inView(); });
+
+/* the meaning: hidden until you ask for it */
+function meanAyah() {
+  if (R.hold) return R.hold;
+  const t = playing();
+  if (t && Mushaf.pageOf(t.s, t.a) === R.p) return t;
+  const [s, a] = Mushaf.firstOf(R.p);
+  return { s, a };
+}
+async function renderMean() {
+  const show = set.rmode === 'page' && (set.mean || !!R.hold);
+  $('#mMean').hidden = !show;
+  const lab = { so: 'SO', en: 'EN', both: 'S+E' }[set.tl];
+  const b = $('#rMean'), on = set.rmode === 'page' ? show : set.lang !== 'off';
+  $('#rMeanTx').textContent = lab;
+  b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', `${lab}: ${on ? 'hide' : 'show'} the meaning`);
+  if (!show) return;
+  const o = meanAyah(), d = await text(o.s), q = meanAyah();
+  if (q.s !== o.s || q.a !== o.a) return;
+  const box = $('#mMeanTx');
+  box.innerHTML = d ? trHtml(d, o.a - 1, set.tl).replace('">', `"><b>${o.s}:${o.a}</b>&ensp;`) : '<p>The meaning needs a connection the first time a surah is opened.</p>';
+  $('#mMean').scrollTop = 0;
+}
+function toggleMean(on) {
+  if (set.rmode === 'page') { set.mean = on; R.hold = null; marks(R.p); } else { set.lang = on ? set.tl : 'off'; ui(); renderAyah(); }
+  saveSet();
+  if (set.rmode === 'page') renderMean(); else renderRead();
+}
+$('#rMean').addEventListener('click', () => toggleMean($('#rMean').getAttribute('aria-pressed') !== 'true'));
+$('#mMeanX').addEventListener('click', () => { toggleMean(false); $('#rMean').focus({ preventScroll: true }); });
+
+/* tap an ayah to play from it; press and hold for its meaning only */
+let hold = 0, held = false, hx = 0, hy = 0;
+MF.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('.ay'); held = false; clearTimeout(hold);
+  if (!el || e.button) return;
+  hx = e.clientX; hy = e.clientY;
+  hold = setTimeout(() => {
+    held = true; R.hold = { s: +el.dataset.s, a: +el.dataset.a }; marks(R.p); renderMean();
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) {}
+  }, 480);
+});
+const unhold = () => clearTimeout(hold);
+MF.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - hx, e.clientY - hy) > 9) unhold(); });
+for (const k of ['pointerup', 'pointercancel', 'scroll']) MF.addEventListener(k, unhold, { passive: true });
+MF.addEventListener('contextmenu', (e) => { if (e.target.closest('.ay')) e.preventDefault(); });
+MF.addEventListener('click', (e) => {
+  if (held) { held = false; return; }
+  if (e.target.closest('[data-again]')) { around(R.p); return; }
+  const el = e.target.closest('.ay'); if (el) { tapAyah(+el.dataset.s, +el.dataset.a); return; }
+  if (e.target.closest('.mpg')) fullPage(!document.body.classList.contains('mfull'));     // the border and the paper round the text
+});
+MF.addEventListener('keydown', (e) => {
+  const el = e.target.closest('.ay');
+  if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); tapAyah(+el.dataset.s, +el.dataset.a); }
+});
+function tapAyah(s, a) { R.hold = null; R.away = false; playFrom(s, a); }
+
+/* larger text: the surah as a list, at the size you choose */
+async function renderList() {
+  const s = R.s, d = await text(s);
   if (R.s !== s) return;
-  if (!d) { $('#rBody').innerHTML = '<p class="hint">Couldn’t load this surah’s text. Check your connection.</p>'; return; }
+  if (!d) { $('#rBody').innerHTML = '<p class="mload" style="color:#565b6a">Couldn’t load this surah’s text. Check your connection.</p>'; return; }
   const bas = s !== 1 && s !== 9 ? `<p class="basm" lang="ar">${esc(BASMALA)}</p>` : '';
-  $('#rBody').innerHTML = bas + '<ol class="ayl">' + d.ar.map((ar, i) => `<li class="ay" data-a="${i + 1}" tabindex="0" aria-label="Ayah ${i + 1}: play from here"><div class="aymeta"><b>${s}:${i + 1}</b><span>${SAJ.has(s + ':' + (i + 1)) ? '۩ Sajdah' : ''}</span></div><p class="ar" lang="ar">${esc(ar)} <span class="n">۝${arNum(i + 1)}</span></p>${trHtml(d, i)}</li>`).join('') + '</ol>';
+  $('#rBody').innerHTML = bas + '<ol class="ayl">' + d.ar.map((ar, i) => `<li class="ay" data-a="${i + 1}" tabindex="0" aria-label="Ayah ${i + 1}: play from here"><div class="aymeta"><b>${s}:${i + 1}</b><span>${SAJ.has(s + ':' + (i + 1)) ? '۩ Sajdah' : ''}</span></div><p class="ar" lang="ar">${esc(ar)}\u00a0<span class="n">۝${arNum(i + 1)}</span></p>${trHtml(d, i)}</li>`).join('') + '</ol>';
   markRead(false);
 }
-function markRead(scroll) {
-  if (curView !== 'vRead') return;
-  if (S.cur && S.cur.d) return;
-  if (S.cur && set.follow && S.cur.s !== R.s && scroll) { R.s = S.cur.s; renderRead().then(() => markRead(true)); return; }
-  $$('#rBody .ay.on').forEach((x) => x.classList.remove('on'));
-  if (!S.cur || S.cur.s !== R.s) return;
-  const el = $(`#rBody .ay[data-a="${Math.max(1, S.cur.a)}"]`);
-  if (!el) return;
-  el.classList.add('on');
-  if (set.follow) el.scrollIntoView({ block: 'center', behavior: scroll && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+$('#rBody').addEventListener('click', (e) => { const el = e.target.closest('.ay'); if (el) tapAyah(R.s, +el.dataset.a); });
+$('#rBody').addEventListener('keydown', (e) => { const el = e.target.closest('.ay'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tapAyah(R.s, +el.dataset.a); } });
+
+$('#rSel').innerHTML = SURAH.map((x, i) => `<option value="${i + 1}">${i + 1}. ${esc(x[0])}</option>`).join('');
+function renderRead() {
+  const list = set.rmode === 'list';
+  $('#mBox').hidden = list; $('#rList').hidden = !list;
+  $('#rNext').setAttribute('aria-label', list ? 'Next surah' : 'Next page'); $('#rPrev').setAttribute('aria-label', list ? 'Previous surah' : 'Previous page');
+  if (list) {
+    R.s = R.sel = R.s || Mushaf.firstOf(R.p)[0]; $('#rSel').value = R.s; $('#rNext').disabled = $('#rPrev').disabled = false; backBtn(); renderMean();
+    return renderList();
+  }
+  buildRead(); fitPages(); R.w = MF.clientWidth; goPage(R.p); marks(R.p); inView();
 }
-$('#rSel').addEventListener('change', (e) => { R.s = +e.target.value; renderRead(); $('#vRead').scrollTop = 0; });
-$('#rPrev').addEventListener('click', () => { R.s = R.s > 1 ? R.s - 1 : 114; renderRead(); $('#vRead').scrollTop = 0; });
-$('#rNext').addEventListener('click', () => { R.s = R.s < 114 ? R.s + 1 : 1; renderRead(); $('#vRead').scrollTop = 0; });
-$('#rPlay').addEventListener('click', () => startMix(adhoc(`${R.s} ${sName(R.s)}`, [{ k: 's', s: R.s }])));
-$('#follow').addEventListener('change', (e) => { set.follow = e.target.checked; saveSet(); if (set.follow) markRead(true); });
-const setFs = (v) => { set.fs = clamp(v, 18, 48); document.documentElement.style.setProperty('--fs', set.fs + 'px'); saveSet(); };
+function openMushaf(s, a, stay) {        // open the Read view at an ayah
+  R.p = Mushaf.pageOf(s, Math.max(1, a)); R.sel = R.s = s; R.pinned = true; R.hold = null;
+  const t = playing(); R.away = !!stay && !!t && Mushaf.pageOf(t.s, t.a) !== R.p;
+  if (curView === 'vRead') renderRead(); else show('vRead');
+}
+function enterRead() {
+  const t = playing();
+  if (t && set.follow && !R.pinned) { R.p = Mushaf.pageOf(t.s, t.a); R.sel = R.s = t.s; R.away = false; }
+  R.pinned = false;
+  renderRead();
+}
+function markRead(scroll) {              // called on every new ayah
+  if (curView !== 'vRead') return;
+  const t = playing();
+  if (set.rmode === 'list') {
+    if (!t) { $$('#rBody .ay.on').forEach((x) => x.classList.remove('on')); return; }
+    if (set.follow && t.s !== R.s && scroll) { R.s = R.sel = t.s; $('#rSel').value = t.s; renderList().then(() => markRead(true)); return; }
+    $$('#rBody .ay.on').forEach((x) => x.classList.remove('on'));
+    const el = t.s === R.s && $(`#rBody .ay[data-a="${t.a}"]`);
+    if (!el) return;
+    el.classList.add('on');
+    if (set.follow) el.scrollIntoView({ block: 'center', behavior: scroll && !calm() ? 'smooth' : 'auto' });
+    return;
+  }
+  if (!R.built) return;
+  if (scroll) R.hold = null;
+  if (t && scroll) {
+    const p = Mushaf.pageOf(t.s, t.a);
+    if (p !== R.p) { if (set.follow && !R.away) goPage(p, p === R.p + 1); else R.away = true; }
+    else R.away = false;
+  }
+  for (const e of $$('.mp[data-on="1"]', MF)) marks(+e.dataset.p);
+  backBtn(); renderMean(); inView();
+}
+$('#rSel').addEventListener('change', (e) => {
+  const s = +e.target.value;
+  if (set.rmode === 'list') { R.s = R.sel = s; R.p = Mushaf.pageOf(s, 1); set.page = R.p; saveSet(); renderList(); $('#rList').scrollTop = 0; return; }
+  R.sel = s; R.hold = null; const t = playing(), p = Mushaf.pageOf(s, 1); R.away = !!t && Mushaf.pageOf(t.s, t.a) !== p; goPage(p);
+});
+function step(d) {                       // the arrows: pages in the mushaf, surahs in larger text
+  if (set.rmode === 'list') { R.s = R.sel = R.s + d > 114 ? 1 : R.s + d < 1 ? 114 : R.s + d; $('#rSel').value = R.s; renderList(); $('#rList').scrollTop = 0; return; }
+  R.hold = null; const t = playing(), p = clamp((R.goal || R.p) + d, 1, Mushaf.PAGES); R.away = !!t && Mushaf.pageOf(t.s, t.a) !== p; turn(d);
+}
+$('#rNext').addEventListener('click', () => step(1)); $('#mfNext').addEventListener('click', () => step(1));
+$('#rPrev').addEventListener('click', () => step(-1)); $('#mfPrev').addEventListener('click', () => step(-1));
+$('#rPlay').addEventListener('click', () => { if (set.rmode === 'list') openPlaySurah(R.s); else openPlayPage(); });
+$('#mfPlay').addEventListener('click', () => { if (!S.cur) { const [s, a] = Mushaf.firstOf(R.p); playFrom(s, a); } else toggle(); });
+function fullPage(on) {
+  if (on === document.body.classList.contains('mfull')) return;
+  document.body.classList.toggle('mfull', on); $('#mFbar').hidden = !on;
+  if (on) { $('#mfOut').focus({ preventScroll: true }); toast('Tap the blue border for the bars'); }
+}
+$('#mfOut').addEventListener('click', () => { fullPage(false); $('#rOpt').focus({ preventScroll: true }); });
+
+/* reading options */
+const chips = (id, list, cur) => { $(id).innerHTML = list.map(([k, n]) => `<button class="chip" data-k="${k}" aria-pressed="${k === cur}">${n}</button>`).join(''); };
+$('#roJuz').innerHTML = JUZ.map(([s, a], i) => `<option value="${i + 1}">Juz ${i + 1} · page ${Mushaf.pageOf(s, a)}</option>`).join('');
+function renderRo() {
+  const list = set.rmode === 'list';
+  chips('#roMode', [['page', 'Printed page'], ['list', 'Larger text']], set.rmode);
+  $('#roModeH').textContent = list ? 'One ayah under another, at the size you choose.' : 'The Madinah mushaf as printed: 604 pages, 15 lines, every page ending with a whole ayah.';
+  $('#roFullW').hidden = list; $('#roSize').hidden = !list; $('#fsNow').textContent = `Size ${set.fs}, also used on the player`;
+  chips('#roMean', [['off', 'Hidden'], ['so', 'Somali'], ['en', 'English'], ['both', 'Both']], (list ? set.lang !== 'off' : set.mean) ? set.tl : 'off');
+  chips('#roCont', [['on', 'Keep going'], ['surah', 'Stop at the end of the surah']], set.cont);
+  $('#follow').checked = set.follow;
+  $('#roPage').value = R.p; $('#roJuz').value = juzOf(...Mushaf.firstOf(R.p));
+}
+$('#rOpt').addEventListener('click', () => { renderRo(); openSheet('shRead'); });
+const onChip = (id, f) => $(id).addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c) { f(c.dataset.k); saveSet(); renderRo(); const n = $(`${id} [data-k="${c.dataset.k}"]`); if (n) n.focus(); } });
+onChip('#roMode', (k) => { if (set.rmode === k) return; if (k === 'page') { const t = playing(); if (!t || t.s !== R.s) R.p = Mushaf.pageOf(R.s, 1); else R.p = Mushaf.pageOf(t.s, t.a); } set.rmode = k; renderRead(); });
+onChip('#roMean', (k) => {
+  if (k !== 'off') { set.tl = k; if (set.lang !== 'off') set.lang = k; ui(); renderAyah(); }
+  toggleMean(k !== 'off');
+});
+onChip('#roCont', (k) => { set.cont = k; });
+$('#roFull').addEventListener('click', () => { closeSheet($('#shRead')); fullPage(true); });
+$('#follow').addEventListener('change', (e) => { set.follow = e.target.checked; saveSet(); if (set.follow) { R.away = false; markRead(true); } });
+const toPage = (p) => { if (!(p >= 1 && p <= 604)) { toast('Pages go from 1 to 604'); return; } closeSheet($('#shRead')); if (set.rmode === 'list') { set.rmode = 'page'; saveSet(); } const [s, a] = Mushaf.firstOf(p); R.sel = 0; openMushaf(s, a, true); };
+$('#roPage').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); toPage(+e.target.value); } });
+$('#roPage').addEventListener('change', (e) => { if (+e.target.value !== R.p) toPage(+e.target.value); });
+$('#roJuz').addEventListener('change', (e) => toPage(Mushaf.pageOf(...JUZ[+e.target.value - 1])));
+const setFs = (v) => { set.fs = clamp(v, 18, 48); document.documentElement.style.setProperty('--fs', set.fs + 'px'); saveSet(); $('#fsNow').textContent = `Size ${set.fs}, also used on the player`; };
 $('#fsUp').addEventListener('click', () => setFs(set.fs + 2));
 $('#fsDown').addEventListener('click', () => setFs(set.fs - 2));
-function playFrom(el) {
-  const a = +el.dataset.a, s = R.s;
-  startMix(adhoc(`${sName(s)} from ${s}:${a}`, [{ k: 'r', s, a, b: COUNT[s - 1] }]));
-}
-$('#rBody').addEventListener('click', (e) => { const el = e.target.closest('.ay'); if (el) playFrom(el); });
-$('#rBody').addEventListener('keydown', (e) => { const el = e.target.closest('.ay'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); playFrom(el); } });
 
 /* about and backup */
 function renderRuqInfo() {
@@ -1257,7 +1637,8 @@ function countPlay(mix, resume) {
   else if (id === RUQYAH.id) { p = 'play/ruqyah'; t = 'Play: RUQYAH key (ayahs and duas)'; }
   else if (STARTER.some((x) => x.id === id)) { p = 'play/mix/' + id; t = 'Mix: ' + STARTER.find((x) => x.id === id).name; }
   else if (/^rand-(ra|rp|rs)-/.test(id)) { p = 'play/random/' + it.k + '/' + (it.sc || 'all'); t = 'Random: ' + mix.name; }
-  else if (id === 'adhoc' && it.k === 's' && mix.items.length === 1) { p = 'play/surah/' + it.s; t = 'Surah ' + it.s + ' · ' + sName(it.s); }
+  else if (id === 'adhoc' && mix.items.length > 1) { p = 'play/on/' + it.s; t = 'Continuous, from Surah ' + it.s + ' · ' + sName(it.s); }
+  else if (id === 'adhoc' && it.k === 's') { p = 'play/surah/' + it.s; t = 'Surah ' + it.s + ' · ' + sName(it.s); }
   else if (id === 'adhoc' && it.k === 'j') { p = 'play/juz/' + it.j; t = 'Juz ' + it.j; }
   else if (id === 'adhoc' && it.k === 'r') { p = 'play/from-ayah/' + it.s; t = 'From an ayah in Surah ' + it.s + ' · ' + sName(it.s); }
   else { p = 'play/my-mix'; t = 'Mix: one of my own'; }
@@ -1272,5 +1653,5 @@ $('#optCount').addEventListener('change', (e) => {
   Tally.on = e.target.checked;
   toast(e.target.checked ? 'Anonymous counts: on' : 'Anonymous counts: off. Nothing is sent');
 });
-if (TEST) window.__tl = { S, mixes, set, log: LOG, hostOk, startMix, au, wheel: W, tally: Tally, get mixesNow() { return mixes; } };
+if (TEST) window.__tl = { S, mixes, set, log: LOG, hostOk, startMix, au, wheel: W, tally: Tally, R, turn, goPage, openMushaf, get mixesNow() { return mixes; } };
 }
