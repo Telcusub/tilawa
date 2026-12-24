@@ -67,6 +67,39 @@ const saveMixes = () => LS.set('mixes', mixes);
   if (added) saveMixes();
 }
 
+/* ---------- favourites: the buttons P1 to P8 on the player ----------
+   Every person's own. They are empty until that person puts something on them, and they stay in that person's browser.
+   The ready-made mixes (STARTER) are only ideas in Mixes: none of them is on a button until someone taps its star. */
+const FAV_MAX = 8;
+const gist = (m) => JSON.stringify([m.name, m.items, m.rec]);      // what makes a mix. Order and Loop are left out: the player's keys change those
+const READY = new Map(STARTER.map((m) => [m.id, gist(cleanMix(m))]));
+const isReady = (m) => READY.get(m.id) === gist(m);                // a ready-made mix nobody has edited
+const mixOf = (id) => mixes.find((m) => m.id === id);
+let favs;                                                          // mix ids, P1 first
+{
+  const got = LS.get('favs', null);
+  if (Array.isArray(got)) favs = [...new Set(got)].filter(mixOf).slice(0, FAV_MAX);
+  else {
+    /* First time with this version. The buttons used to be the first eight mixes, ready-made ones included. Keep what this
+       person made or edited, and any ready-made mix they had moved up themselves; the other ready-made ones leave the buttons. */
+    const at = (m) => STARTER.findIndex((x) => x.id === m.id);
+    favs = !Array.isArray(stored) ? [] : mixes.filter((m, i) => !isReady(m) || mixes.slice(i + 1).some((y) => isReady(y) && at(y) < at(m))).map((m) => m.id).slice(0, FAV_MAX);
+    if (Array.isArray(stored)) saveMixes();                        // a mix saved without an id has one now
+    LS.set('favs', favs);
+  }
+}
+const favMixes = () => favs.map(mixOf);
+const isFav = (id) => favs.includes(id);
+const saveFavs = () => LS.set('favs', favs);
+function setFav(id, on) {                // false when there is no room
+  if (on === isFav(id)) return true;
+  if (on && favs.length >= FAV_MAX) return false;
+  favs = on ? favs.concat(id) : favs.filter((x) => x !== id);
+  saveFavs();
+  return true;
+}
+const FULL = 'All 8 favourite buttons are taken. Remove one first';
+
 /* ---------- player ----------
    One <audio> element plays everything, always with loop on, so a file never reaches a natural end:
    on iPhone a natural end closes the page's audio session, and with the screen locked nothing can
@@ -397,7 +430,7 @@ function toggle() {
   audioSession();
   if (S.want) { pause(); return; }
   nudge(false);
-  if (!S.eng) { if (!resumeLast()) startMix(mixes[0] || STARTER[0]); return; }
+  if (!S.eng) { if (!resumeLast()) { if (favs.length) startMix(mixOf(favs[0])); else playSpan(1, 1, 114, 6); } return; }   // nothing chosen yet: P1, or the mushaf from Al-Fatiha
   if (S.ended) { startMix(S.mix); return; }
   S.want = true;
   if (S.resumeIdx != null) { jumpTo(S.resumeIdx); ui(); return; }
@@ -464,7 +497,7 @@ function ruqyahNote(t) {                 // why this part is in the Ruqyah, and 
 }
 async function renderAyah() {
   const t = S.cur || S.preview, boxes = [$('#mushaf'), $('#mushaf2')];
-  if (!t) { boxes.forEach((b) => (b.innerHTML = '<p class="empty-hint">Tap a preset below, or press play.</p>')); return; }
+  if (!t) { boxes.forEach((b) => (b.innerHTML = '<p class="empty-hint">' + (favs.length ? 'Tap one of your favourites, or press play.' : 'Press play to start from Al-Fatiha, or pick a surah in Surahs.') + '</p>')); return; }
   if (t.d) {
     const du = DUAS[t.d], nDua = RUQYAH_PARTS.filter((x) => x[0].k === 'd'), at = nDua.findIndex((x) => x[0].d === t.d) + 1;
     const html = `<div class="mplate"><b lang="en">Ruqyah · Dua ${at || ''}${at ? ' of ' + nDua.length : ''}</b></div>`
@@ -536,7 +569,7 @@ function lcdInfo() {
   $('#lInfo').textContent = [S.cur && n > 1 ? `Item ${(S.cur.item | 0) + 1}/${n}` : '', sl].filter(Boolean).join(' · ');
   $('#sleepLbl').textContent = S.sleep === 's' ? 'Surah' : S.sleep ? S.sleep + 'm' : 'Sleep';
 }
-const presetNo = (m) => { const i = m ? mixes.findIndex((x) => x.id === m.id) : -1; return i >= 0 && i < 8 ? `P${i + 1} ` : ''; };
+const presetNo = (m) => { const i = m ? favs.indexOf(m.id) : -1; return i >= 0 ? `P${i + 1} ` : ''; };
 function ui() {
   const t = S.cur || S.preview, m = S.mix;
   $('#lcd').classList.toggle('idle', !S.want);
@@ -555,7 +588,7 @@ function ui() {
     $('#lOf').textContent = t.a ? `of ${COUNT[t.s - 1]}` : 'Basmala';
     $('#lJuz').textContent = 'Juz ' + juzOf(t.s, Math.max(1, t.a));
   } else {
-    marquee('Quran mix player · tap a preset or press play');
+    marquee(favs.length ? 'Quran mix player · tap a favourite or press play' : 'Quran mix player · press play, or pick a surah');
     const d = REC[set.rec];
     $('#lRec').textContent = d ? d.name : 'A different reciter each time';
     digits('------'); $('#lOf').textContent = 'Surah : Ayah'; $('#lJuz').textContent = '';
@@ -582,7 +615,7 @@ function ui() {
   $('#kSleep').setAttribute('aria-label', 'Sleep timer: ' + (sleepText() || 'off'));
   $('#lStatT').textContent = S.status;
   lcdInfo(); drawDial(); dock();
-  $$('#presets .pre').forEach((b) => b.classList.toggle('cur', !!m && mixes[+b.dataset.i] && mixes[+b.dataset.i].id === m.id));
+  $$('#presets .pre').forEach((b) => b.classList.toggle('cur', !!m && b.dataset.id === m.id));
   showCurPreset();
   $('#kRuq').classList.toggle('lit', isRuqyah());
   $('#kRuq').setAttribute('aria-pressed', String(isRuqyah() && S.want));
@@ -622,9 +655,9 @@ function registerSession() {             // again on every start: iPhone only ke
 registerSession();
 const syncSession = () => { try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = S.want ? 'playing' : 'paused'; } catch (e) {} };
 
-/* ---------- presets and the keys ---------- */
+/* ---------- favourites and the keys ---------- */
 let shownPre = -1;
-function showCurPreset() {                 // on a phone the presets are one swipeable row: slide the playing one into view
+function showCurPreset() {                 // on a phone the favourites are one swipeable row: slide the playing one into view
   const strip = $('#presets'), b = strip.querySelector('.pre.cur'), i = b ? +b.dataset.i : -1;
   if (i === shownPre) return;
   shownPre = i;
@@ -633,21 +666,63 @@ function showCurPreset() {                 // on a phone the presets are one swi
   if (l < strip.scrollLeft + pad || r > strip.scrollLeft + strip.clientWidth - pad) strip.scrollTo({ left: Math.max(0, l - pad), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 function renderPresets() {
-  $('#presets').innerHTML = Array.from({ length: 8 }, (_, i) => {
-    const m = mixes[i];
-    return m
-      ? `<button class="key pre" data-i="${i}"><span class="n">P${i + 1}</span> <span class="nm">${esc(m.name)}</span><i></i></button>`
-      : `<button class="key pre empty" data-i="${i}"><span class="n">P${i + 1}</span> <span class="nm">New mix</span><span class="sr">: empty, make a mix</span><i></i></button>`;
-  }).join('');
+  $('#presets').classList.toggle('none', !favs.length);
+  $('#presets').innerHTML = favMixes().map((m, i) => `<button class="key pre" data-i="${i}" data-id="${esc(m.id)}"><span class="n">P${i + 1}</span> <span class="nm">${esc(m.name)}</span><i></i></button>`).join('')
+    + (favs.length >= FAV_MAX ? '' : favs.length
+      ? '<button class="key pre add" aria-haspopup="dialog" aria-label="Add a favourite"><span class="n" aria-hidden="true">+</span><span class="nm">Add</span></button>'
+      : `<button class="key pre add" aria-haspopup="dialog"><span class="n" aria-hidden="true">+</span><span class="nm"><b>Add your favourites</b> <small>Surahs and mixes you choose, one tap away</small></span></button>`);
+  shownPre = -1;
   ui();
 }
 $('#presets').addEventListener('click', (e) => {
   const b = e.target.closest('.pre'); if (!b) return;
-  const m = mixes[+b.dataset.i];
-  if (!m) { editMix(-1); return; }
+  const m = mixOf(b.dataset.id);
+  if (!m) { openFav(); return; }
   if (S.mix && S.mix.id === m.id && S.want) { toast('Playing ' + m.name); return; }
   startMix(m);
 });
+
+/* the sheet behind “+”: what plays now, a surah, a new mix, or a star on any mix */
+const STAR_SVG = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+const favBadge = (m) => { const i = favs.indexOf(m.id); return i >= 0 ? 'P' + (i + 1) : '·'; };
+const groups = () => [['fav', favMixes()], ['mine', mixes.filter((m) => !isFav(m.id) && !isReady(m))], ['ready', mixes.filter((m) => !isFav(m.id) && isReady(m))]];
+function changed() { renderPresets(); if (!S.cur && !S.preview) renderAyah(); if (curView === 'vMix') renderMixes(); }
+function keep(mix) {                     // put a surah or a mix on the next free button. One you already have is used, not copied
+  const m = cleanMix(Object.assign({}, mix, { id: newId() })), same = (x) => JSON.stringify([x.items, x.rec, x.items.length > 1 ? x.order : 0]);
+  let had = mixes.find((x) => same(x) === same(m));
+  if (had && isFav(had.id)) { toast(`${had.name} is already ${favBadge(had)}`); return had; }
+  if (!had) { had = m; mixes.push(m); saveMixes(); }
+  toast(setFav(had.id, true) ? `${had.name} is now P${favs.length}` : `${had.name} is in Mixes. ${FULL}`);
+  changed();
+  return had;
+}
+const favSurah = (s) => keep({ name: sName(s), items: [{ k: 's', s }] });
+function openFav() { renderFav(); openSheet('shFav'); }
+function renderFav() {
+  const m = S.mix, now = m && !mixOf(m.id) && !isRuqyah() ? m : null, n = FAV_MAX - favs.length;
+  $('#fvSub').textContent = n ? `They stay on this phone or computer: nobody else sees them. ${favs.length ? n + ' of 8 buttons free.' : 'Up to 8.'}` : FULL + '.';
+  $('#fvNow').hidden = !now;
+  $('#fvNowN').textContent = now ? now.name.replace(/^\d+ /, '') : '';
+  $('#fvSurah').innerHTML = '<option value="">Choose a surah…</option>' + SURAH.map((x, i) => `<option value="${i + 1}">${i + 1}. ${esc(x[0])}</option>`).join('');
+  const list = groups().flatMap((g) => g[1]);
+  $('#fvList').innerHTML = list.map((x) => `<li class="row"><button class="hit" data-fav="${esc(x.id)}" aria-pressed="${isFav(x.id)}"><span class="badge">${favBadge(x)}</span><span class="tx"><b>${esc(x.name)}</b><small>${esc(mixSummary(x))}</small></span><span class="st">${STAR_SVG}</span></button></li>`).join('');
+}
+function toggleFav(id) {
+  const m = mixOf(id), on = !isFav(id);
+  if (!m) return;
+  toast(!setFav(id, on) ? FULL : on ? `${m.name} is now P${favs.length}` : `${m.name} is off the player. It is still in Mixes`);
+  changed();
+}
+$('#fvNow').addEventListener('click', () => {
+  if (!S.mix) return;
+  const m = keep(Object.assign({}, S.mix, { name: S.mix.name.replace(/^\d+ /, '') }));
+  if (S.mix.id !== 'adhoc') { S.mix = Object.assign({}, S.mix, { id: m.id }); saveLast(); ui(); }
+  closeSheet($('#shFav'));
+});
+$('#fvNew').addEventListener('click', () => { closeSheet($('#shFav')); editMix(-1); });
+$('#fvSurah').addEventListener('change', (e) => { const s = +e.target.value; if (s) { favSurah(s); renderFav(); } });
+$('#fvList').addEventListener('click', (e) => { const b = e.target.closest('.hit'); if (b) { const y = $('#shFav .sheet-in').scrollTop; toggleFav(b.dataset.fav); renderFav(); $('#shFav .sheet-in').scrollTop = y; const again = $$('#fvList .hit').find((x) => x.dataset.fav === b.dataset.fav); if (again) again.focus({ preventScroll: true }); } });
+
 $('#play').addEventListener('click', toggle);
 $('#dPlay').addEventListener('click', toggle);
 $('#prev').addEventListener('click', back);
@@ -692,7 +767,7 @@ $('#kSleep').addEventListener('click', () => {
 });
 function applyLight() { if (set.light === 'amber') document.documentElement.setAttribute('data-light', 'amber'); else document.documentElement.removeAttribute('data-light'); }
 $('#kLight').addEventListener('click', () => { set.light = set.light === 'amber' ? 'green' : 'amber'; saveSet(); applyLight(); });
-$('#home').addEventListener('click', () => { const t = S.cur || S.preview; if (t && !t.d) openMushaf(t.s, t.a); else toast(t ? 'Ruqyah dua playing' : 'Pick a preset to start'); });
+$('#home').addEventListener('click', () => { const t = S.cur || S.preview; if (t && !t.d) openMushaf(t.s, t.a); else toast(t ? 'Ruqyah dua playing' : 'Press play, or pick a surah in Surahs'); });
 function liveOrder(o) {                  // new order straight away: the rest of this round is re-planned after the item playing now
   const k = S.hist.findIndex((t, i) => i > S.hi && t.first);
   if (k > 0 && S.cur && S.cur.st) {
@@ -989,9 +1064,7 @@ $('#shRand').addEventListener('click', (e) => {
 $('#rsSel').addEventListener('change', (e) => { if (e.target.value) { RS.sc = e.target.value; renderRand(); } });
 $('#rGo').addEventListener('click', () => { closeSheet($('#shRand')); startMix(randMix()); });
 $('#rSave').addEventListener('click', () => {
-  const m = cleanMix(Object.assign(randMix(), { id: newId() }));
-  mixes.push(m); saveMixes(); renderPresets(); if (curView === 'vMix') renderMixes();
-  toast('Saved: ' + m.name + (mixes.length <= 8 ? ` (preset P${mixes.length})` : ''));
+  keep(randMix());
 });
 
 /* mix editor */
@@ -1004,6 +1077,9 @@ function editMix(idx, seed) {
   $('#mxLoop').checked = ED.mix.loop;
   $('#mxRec').innerHTML = `<option value="">My reciter (set on the player)</option><option value="rot"${ED.mix.rec === 'rot' ? ' selected' : ''}>A different reciter each time</option>` + recOpts(ED.mix.rec, '');
   $('#mxDel').hidden = idx < 0; $('#mxDel').textContent = 'Delete';
+  const on = idx >= 0 && isFav(mixes[idx].id), room = on || favs.length < FAV_MAX;
+  $('#mxFav').checked = idx >= 0 ? on : room; $('#mxFav').disabled = !room;
+  $('#mxFavT').textContent = room ? 'A favourite: a button on the player' : 'A favourite (all 8 buttons are taken)';
   renderEd(); renderAdd();
   openSheet('shMix');
 }
@@ -1069,20 +1145,20 @@ function saveEd() {
   ED.mix.name = $('#mxName').value.trim() || ED.mix.items.slice(0, 3).map((it) => (it.k === 's' ? sName(it.s) : itemLabel(it))).join(' · ');
   const m = cleanMix(ED.mix);
   if (ED.idx >= 0 && mixes[ED.idx]) mixes[ED.idx] = m; else mixes.push(m);
-  saveMixes();
+  saveMixes(); setFav(m.id, $('#mxFav').checked);
   if (S.mix && S.mix.id === m.id) S.mix = cleanMix(m);   // takes full effect from the next start
-  renderPresets(); if (curView === 'vMix') renderMixes();
+  changed();
   closeSheet($('#shMix'));
   return m;
 }
-$('#mxSave').addEventListener('click', () => { const m = saveEd(); if (m) toast('Saved: ' + m.name); });
+$('#mxSave').addEventListener('click', () => { const m = saveEd(); if (m) toast(isFav(m.id) ? `Saved: ${m.name} (${favBadge(m)} on the player)` : 'Saved in Mixes: ' + m.name); });
 $('#mxPlay').addEventListener('click', () => { const m = saveEd(); if (m) startMix(m); });
 $('#mxDel').addEventListener('click', () => {
   if (ED.idx < 0) return;
   if (!ED.delArm) { ED.delArm = setTimeout(() => { ED.delArm = 0; $('#mxDel').textContent = 'Delete'; }, 3000); $('#mxDel').textContent = 'Tap again to delete'; return; }
   clearTimeout(ED.delArm); ED.delArm = 0;
-  const [m] = mixes.splice(ED.idx, 1); saveMixes();
-  renderPresets(); renderMixes(); closeSheet($('#shMix')); toast('Deleted: ' + m.name);
+  const [m] = mixes.splice(ED.idx, 1); saveMixes(); setFav(m.id, false);
+  changed(); closeSheet($('#shMix')); toast('Deleted: ' + m.name);
 });
 $('#newMix').addEventListener('click', () => editMix(-1));
 
@@ -1144,7 +1220,7 @@ function openAdd(s) {
   addS = s;
   $('#shAddT').textContent = 'Add ' + sName(s) + ' to…';
   $('#addList').innerHTML = `<li class="row"><button class="hit" data-new="1"><span class="badge">+</span><span class="tx"><b>A new mix</b><small>Starts with ${esc(sName(s))}</small></span></button></li>`
-    + mixes.map((m, i) => `<li class="row"><button class="hit" data-i="${i}"><span class="badge">${i < 8 ? 'P' + (i + 1) : '·'}</span><span class="tx"><b>${esc(m.name)}</b><small>${esc(mixSummary(m))}</small></span></button></li>`).join('');
+    + groups().flatMap((g) => g[1]).map((m) => `<li class="row"><button class="hit" data-i="${mixes.indexOf(m)}"><span class="badge">${favBadge(m)}</span><span class="tx"><b>${esc(m.name)}</b><small>${esc(mixSummary(m))}</small></span></button></li>`).join('');
   openSheet('shAdd');
 }
 $('#addList').addEventListener('click', (e) => {
@@ -1158,14 +1234,22 @@ $('#addList').addEventListener('click', (e) => {
 
 /* mixes */
 function renderMixes() {
-  $('#mList').innerHTML = mixes.map((m, i) => `<li class="row${S.mix && S.mix.id === m.id ? ' on' : ''}"><button class="hit" data-i="${i}"><span class="sr">Play </span><span class="badge">${i < 8 ? 'P' + (i + 1) : '·'}</span><span class="tx"><b>${esc(m.name)}</b><small>${esc(mixSummary(m))}</small></span></button>
-    <button class="ib" data-up="${i}" aria-label="Move ${esc(m.name)} up"${i ? '' : ' disabled'}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <button class="ib go" data-edit="${i}" aria-label="Edit ${esc(m.name)}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></button></li>`).join('') || '<li class="hint">No mixes yet. Make one with “+ New mix”.</li>';
+  const HEAD = { fav: ['Your favourites', 'These are the buttons on your player, and only yours. Tap a star to take one off.'], mine: ['Your other mixes', ''], ready: ['Ready-made mixes', 'Ideas to start from, the same for everyone. Tap a star to put one on your player.'] };
+  $('#mList').innerHTML = groups().map(([k, list]) => {
+    if (!list.length && k !== 'fav') return '';
+    const rows = list.map((m, n) => { const i = mixes.indexOf(m), nm = esc(m.name); return `<li class="row${S.mix && S.mix.id === m.id ? ' on' : ''}"><button class="hit" data-i="${i}"><span class="sr">Play </span><span class="badge">${favBadge(m)}</span><span class="tx"><b>${nm}</b><small>${esc(mixSummary(m))}</small></span></button>
+    <button class="ib st" data-fav="${esc(m.id)}" aria-pressed="${k === 'fav'}" aria-label="Favourite: ${nm}">${STAR_SVG}</button>${k === 'fav' ? `
+    <button class="ib" data-up="${n}" aria-label="Move ${nm} up"${n ? '' : ' disabled'}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}
+    <button class="ib go" data-edit="${i}" aria-label="Edit ${nm}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></button></li>`; }).join('');
+    return `<h2 class="cap">${HEAD[k][0]}</h2>` + (list.length ? (HEAD[k][1] ? `<p class="hint">${HEAD[k][1]}</p>` : '') + `<ul class="list" data-g="${k}">${rows}</ul>`
+      : '<p class="hint">Nothing here yet. Make a mix with “+ New mix”, or tap the star next to a mix below: it becomes a button on your player.</p>');
+  }).join('');
 }
 $('#mList').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.edit) editMix(+b.dataset.edit);
-  else if (b.dataset.up) { const i = +b.dataset.up; [mixes[i - 1], mixes[i]] = [mixes[i], mixes[i - 1]]; saveMixes(); renderMixes(); renderPresets(); }
+  else if (b.dataset.fav) toggleFav(b.dataset.fav);
+  else if (b.dataset.up) { const i = +b.dataset.up; [favs[i - 1], favs[i]] = [favs[i], favs[i - 1]]; saveFavs(); changed(); const again = $(`#mList [data-up="${i - 1}"]`); if (again && !again.disabled) again.focus(); }
   else if (b.dataset.i) startMix(mixes[+b.dataset.i]);
 });
 
@@ -1256,6 +1340,7 @@ $('#plFrom').addEventListener('change', (e) => { PL.a = +e.target.value; stopAya
 $('#plGo').addEventListener('click', () => goPlay(+$('#plTo').value, +$('#plToA').value));
 $('#plRead').addEventListener('click', () => { closeSheet($('#shPlay')); openMushaf(PL.s, PL.a, true); });
 $('#plAdd').addEventListener('click', () => { closeSheet($('#shPlay')); openAdd(PL.s); });
+$('#plFav').addEventListener('click', () => { closeSheet($('#shPlay')); favSurah(PL.s); });
 
 /* ---------- read: the printed mushaf, page by page ----------
    604 slots side by side, right to left like the book; only the page on screen and its neighbours are filled. */
@@ -1588,7 +1673,8 @@ function renderRuqInfo() {
     + `<p><b>Authentic duas</b>, read in the Hisn al-Muslim recordings. Each plays once; say the ones marked 3 or 7 times yourself.</p><ul class="duas">${groups.Dua.join('')}</ul>`
     + `<p>For the home, <b>Mixes</b> also has <b>Al-Baqarah for the home</b>, the whole surah: the devil flees from a house in which it is recited, and the magicians cannot withstand it (Muslim 780, 804).</p>`;
 }
-$('#kInfo').addEventListener('click', () => { $('#bkText').value = JSON.stringify(mixes); renderRuqInfo(); $('#optCount').checked = Tally.on; openSheet('shInfo'); });
+const backup = () => JSON.stringify(mixes.map((m) => (isFav(m.id) ? Object.assign({}, m, { fav: favs.indexOf(m.id) + 1 }) : m)));   // fav: its button number
+$('#kInfo').addEventListener('click', () => { $('#bkText').value = backup(); renderRuqInfo(); $('#optCount').checked = Tally.on; openSheet('shInfo'); });
 $('#bkCopy').addEventListener('click', async () => {
   const v = $('#bkText').value;
   try { await navigator.clipboard.writeText(v); toast('Copied'); } catch (e) { $('#bkText').select(); toast('Select all and copy'); }
@@ -1597,22 +1683,25 @@ $('#bkLoad').addEventListener('click', () => {
   let arr;
   try { arr = JSON.parse($('#bkText').value); } catch (e) { toast("That code isn't a mixes backup"); return; }
   if (!Array.isArray(arr)) { toast("That code isn't a mixes backup"); return; }
-  const add = arr.map(cleanMix).filter((m) => m && m.items.length);
+  const add = arr.map((r) => { const m = cleanMix(r); if (m) m.fav = r.fav | 0; return m; }).filter((m) => m && m.items.length);
+  const old = !add.some((m) => m.fav), wants = [];           // a code from before favourites: your own mixes in it become favourites
   let n = 0;
   const same = (a, b) => a.name === b.name && JSON.stringify([a.items, a.order, a.loop, a.rec]) === JSON.stringify([b.items, b.order, b.loop, b.rec]);
   let dup = 0;
   for (const m of add) {
-    if (mixes.some((x) => same(x, m))) { dup++; continue; }   // importing the same backup twice adds nothing twice
-    if (mixes.some((x) => x.id === m.id)) m.id = newId();
-    mixes.push(m); n++;
+    const fav = m.fav || (old && !isReady(m) ? 99 : 0), had = mixes.find((x) => same(x, m)); delete m.fav;
+    if (had) dup++;                                          // importing the same backup twice adds nothing twice
+    else { if (mixOf(m.id)) m.id = newId(); mixes.push(m); n++; }
+    if (fav) wants.push([fav, had ? had.id : m.id]);
   }
-  saveMixes(); renderPresets(); renderMixes(); toast(n ? `Added ${n} mix${n > 1 ? 'es' : ''}` + (dup ? ` (${dup} already here)` : '') : dup ? 'Those mixes are already here' : 'No mixes found in that code');
+  wants.sort((a, b) => a[0] - b[0]).forEach(([, id]) => setFav(id, true));   // as many as there is room for
+  saveMixes(); changed(); renderMixes(); toast(n ? `Added ${n} mix${n > 1 ? 'es' : ''}` + (dup ? ` (${dup} already here)` : '') : dup ? 'Those mixes are already here' : 'No mixes found in that code');
 });
 $('#bkReset').addEventListener('click', () => {
   let n = 0;
   for (const m of STARTER) if (!mixes.some((x) => x.id === m.id)) { mixes.push(cleanMix(m)); n++; }
-  saveMixes(); renderPresets(); renderMixes(); $('#bkText').value = JSON.stringify(mixes);
-  toast(n ? `Restored ${n} starter mix${n > 1 ? 'es' : ''}` : 'All starter mixes are already there');
+  saveMixes(); changed(); renderMixes(); $('#bkText').value = backup();
+  toast(n ? `Restored ${n} ready-made mix${n > 1 ? 'es' : ''}` : 'All the ready-made mixes are already there');
 });
 
 /* ---------- start ---------- */
@@ -1653,5 +1742,5 @@ $('#optCount').addEventListener('change', (e) => {
   Tally.on = e.target.checked;
   toast(e.target.checked ? 'Anonymous counts: on' : 'Anonymous counts: off. Nothing is sent');
 });
-if (TEST) window.__tl = { S, mixes, set, log: LOG, hostOk, startMix, au, wheel: W, tally: Tally, R, turn, goPage, openMushaf, get mixesNow() { return mixes; } };
+if (TEST) window.__tl = { S, mixes, set, log: LOG, hostOk, startMix, au, wheel: W, tally: Tally, R, turn, goPage, openMushaf, get mixesNow() { return mixes; }, get favsNow() { return favs; } };
 }

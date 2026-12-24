@@ -33,7 +33,7 @@
    IDEA: a Quran "tape deck": the backlit LCD shows surah:ayah on segment digits and a needle that travels through the surah
    PICTURE: the LCD on top, then an ivory mushaf window in a blue and gold star border; the Read view is the printed Madinah mushaf itself, page by page
    COLOUR and TYPE: black chassis, lime or amber backlight, orange accents; Share Tech Mono on the LCD, Chakra Petch labels, Audiowide nameplate, Amiri Quran for the text
-   LAYOUT: LCD, mushaf window, nameplate row, transport keys, 8 mix presets, function keys; Surahs, Mixes and Read views behind the bottom bar */
+   LAYOUT: LCD, mushaf window, nameplate row, transport keys, the person's own favourites (up to 8), function keys; Surahs, Mixes and Read views behind the bottom bar */
 :root{--bg:#070708;--chassis:#111113;--panel:#141417;--edge:#232327;--txt:#ece8e0;--mute:#9a968e;--orange:#ff7a1a;--paper:#efe7d4;
  --lcd-bg:radial-gradient(120% 90% at 40% 15%,#e6ff92,#c5f058 45%,#a3d437 95%);--ink:#16240a;--glow:#b9ff3d;--halo:rgb(185 255 61/.16);--chip-ink:#10160a;--fs:28px;
  /* the mushaf: ivory paper, deep blue and gold */
@@ -132,7 +132,11 @@ svg{display:block}
 .pre{position:relative;height:60px;padding:8px 10px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;text-align:left;color:var(--txt)}
 .pre .n{font:15px/1 'Share Tech Mono',monospace;color:var(--glow);text-shadow:0 0 6px var(--glow)}
 .pre .nm{font-size:11.5px;font-weight:600;line-height:1.2;color:#d9d6cf;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
-.pre.empty .nm{color:var(--mute);font-weight:500}
+.pre.add .nm{color:#bdb9b0}
+.presets.none .pre.add{grid-column:1/-1;flex:1 0 auto;flex-direction:row;align-items:center;justify-content:center;gap:12px;box-shadow:inset 0 0 0 1.5px #3a3a40;background:none}
+.presets.none .pre.add .n{font-size:26px}
+.presets.none .pre.add .nm{display:grid;gap:3px;font-size:14px;color:var(--txt)}
+.presets.none .pre.add small{font-size:12px;font-weight:500;color:var(--mute)}
 .pre i{position:absolute;top:9px;right:9px;width:6px;height:6px;border-radius:50%;background:#2e2e33}
 .pre.cur i{background:var(--orange);box-shadow:0 0 6px var(--orange)}
 .volrow{display:flex;align-items:center;gap:12px;padding:0 4px}
@@ -179,6 +183,13 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
 .ib{flex:none;width:44px;height:44px;border:0;background:none;color:var(--mute);display:grid;place-items:center;border-radius:50%}
 .ib:active{background:#1f1f23}
 .ib.go{color:var(--glow)}
+.st{color:var(--mute)}.st path{fill:none}
+.st[aria-pressed=true],[aria-pressed=true]>.st{color:#ffc857}.st[aria-pressed=true] path,[aria-pressed=true]>.st path{fill:currentColor}
+.hit>.st{flex:none;padding-right:8px;display:grid}
+#mList .ib+.ib{margin-left:-6px}
+#mList h2.cap{margin-top:18px}
+#mList h2.cap+.hint{margin-top:0}
+#mList .tx b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
 .hint{margin:6px 0;font-size:13px;color:var(--mute);max-width:80ch}
 .foot{margin:26px 0 0;padding-top:16px;border-top:1px solid var(--edge);font-size:13px;color:var(--mute);max-width:75ch}
 
@@ -320,7 +331,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
  #vPlay .fit>.mushaf{flex:1 1 0;min-height:120px;overflow-y:auto;overscroll-behavior:contain;justify-content:flex-start}
  #vPlay .fit>.mushaf .ar{max-height:none;overflow:visible;line-height:1.85}
 }
-/* Phone (option A, "compact"): a slim LCD with the segment digits beside the title, and the 8 presets as one swipeable row */
+/* Phone (option A, "compact"): a slim LCD with the segment digits beside the title, and the favourites as one swipeable row */
 @media (max-width:700px){
  #vPlay .case{padding:5px;border-radius:20px}
  #lcd{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;row-gap:1px;padding:8px 12px 5px;border-radius:16px}
@@ -341,6 +352,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
  .pre .n{font-size:13px}
  .pre .nm{font-size:12px;line-height:1.15}
  .pre i{top:7px;right:7px}
+ .presets:not(.none) .pre.add{flex-basis:62px;align-items:center;justify-content:center}
  .deck,.fns{padding:8px;gap:7px;border-radius:18px}
  .deck .key{height:46px}
  .deck .lbl{margin-top:5px}
@@ -385,7 +397,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
      <div class="tune" aria-hidden="true"><svg id="dial"></svg><div class="needle lost" id="needle"></div></div>
     </div>
    </div>
-   <div class="mushaf" id="mushaf" tabindex="0" role="region" aria-label="Ayah"><p class="empty-hint">Tap a preset below, or press play.</p></div>
+   <div class="mushaf" id="mushaf" tabindex="0" role="region" aria-label="Ayah"><p class="empty-hint">Press play to start from Al-Fatiha, or pick a surah in Surahs.</p></div>
    <div class="prow">
     <button class="plate" id="home" aria-label="Tilawa: show the current ayah">TILAWA</button>
     <span class="model">TL-87</span>
@@ -400,7 +412,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
     <div><button class="key" id="skip" aria-label="Skip to the next surah or item in the mix"><svg aria-hidden="true" width="24" height="22" viewBox="0 0 26 24"><path d="M2 5v14l8.5-7zM11 5v14l8.5-7zM20 5h2.4v14H20z" fill="currentColor"/></svg></button><span class="lbl">Skip</span></div>
     <div><button class="key" id="order" aria-label="Order: in order"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span class="lbl" id="orderLbl">Order</span></div>
    </div>
-   <div class="presets" id="presets" aria-label="Presets: your first eight mixes"></div>
+   <div class="presets" id="presets" role="group" aria-label="Your favourites"></div>
    <div class="fns">
     <div><button class="key" id="kLoop" aria-label="Loop: off" aria-pressed="false"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lbl">Loop</span></button></div>
     <div><button class="key" id="kLang" aria-label="SO Text: translation in Somali"><span class="tx" id="langTx">SO</span> <span class="lbl">Text</span></button></div>
@@ -430,9 +442,8 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
   <div class="bhead">
    <h1 class="vt">Mixes</h1>
    <div class="bar"><button class="btn" id="newMix">+ New mix</button><button class="btn ghost" id="newRand">Random…</button></div>
-   <p class="hint">Your first eight mixes are the presets on the player. Use ↑ to change the order.</p>
   </div>
-  <div class="bbody"><ul class="list" id="mList"></ul></div>
+  <div class="bbody" id="mList"></div>
  </section>
 
  <section class="view" id="vRead" aria-label="Read" hidden>
@@ -487,7 +498,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
  <div class="chips wrap" id="rsChips"></div>
  <label class="f">Or a single juz or surah<select id="rsSel"></select></label>
  <p class="hint" id="rDesc"></p>
- <div class="acts"><button class="btn" id="rGo">▶ Start</button><button class="btn ghost" id="rSave">Save as a mix</button></div>
+ <div class="acts"><button class="btn" id="rGo">▶ Start</button><button class="btn ghost" id="rSave">Add to favourites</button></div>
 </div></div>
 
 <!-- mix editor -->
@@ -505,7 +516,19 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
  <p class="hint" id="mxOrderHint"></p>
  <label class="chk"><input type="checkbox" id="mxLoop">Loop: start again when it ends</label>
  <label class="f">Reciter<select id="mxRec"></select></label>
+ <label class="chk"><input type="checkbox" id="mxFav"><span id="mxFavT">A favourite: a button on the player</span></label>
  <div class="acts"><button class="btn" id="mxPlay">▶ Save and play</button><button class="btn ghost" id="mxSave">Save</button><button class="btn warn" id="mxDel">Delete</button></div>
+</div></div>
+
+<!-- favourites -->
+<div class="sheet" id="shFav" hidden role="dialog" aria-modal="true" aria-labelledby="shFavT"><div class="sheet-in">
+ <div class="sh-head"><b id="shFavT">Your favourites</b><button class="btn sm ghost js-close">Done</button></div>
+ <p class="hint" id="fvSub"></p>
+ <div class="bigpick"><button id="fvNow"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg><span><b id="fvNowN"></b><small>Playing now: add it</small></span></button>
+ <button id="fvNew"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span><b>Make a new mix</b><small>Surahs, ayahs, a juz or random picks, in your order</small></span></button></div>
+ <label class="f">Add a surah<select id="fvSurah"></select></label>
+ <p class="cap">Or tap a mix</p>
+ <ul class="list" id="fvList"></ul>
 </div></div>
 
 <!-- add a surah to a mix -->
@@ -526,7 +549,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
   <p class="hint" id="plSum" aria-live="polite"></p>
   <button class="btn" id="plGo">▶ Play to here</button>
  </div>
- <div class="acts" id="plMore"><button class="btn sm ghost" id="plRead">Open in the mushaf</button><button class="btn sm ghost" id="plAdd">Add to a mix</button></div>
+ <div class="acts" id="plMore"><button class="btn sm ghost" id="plRead">Open in the mushaf</button><button class="btn sm ghost" id="plAdd">Add to a mix</button><button class="btn sm ghost" id="plFav">Add to favourites</button></div>
 </div></div>
 
 <!-- reading options -->
@@ -554,7 +577,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
  <p class="cap">Ruqyah</p>
  <p>Tap <b>RUQYAH</b> on the player and it plays at once, on loop: the ruqyah ayahs, then Al-Ikhlas, Al-Falaq and An-Nas three times, then authentic duas. Tap it again to pause. Each part is labelled: from the Sunnah, from the hadith of Abu Layla (weak chain), or recited by scholars.</p>
  <div id="ruqInfo"></div>
- <p>Also in Mixes, ayahs only, on loop: <b>Ruqyah (short)</b>, the Sunnah ayahs (Al-Fatiha, Ayat al-Kursi, the end of Al-Baqarah, Al-Ikhlas, Al-Falaq and An-Nas); and <b>Ruqyah (ilaj)</b>, all the ayahs of the RUQYAH key. Use ↑ in Mixes to put one on a preset button.</p>
+ <p>Also in Mixes, ayahs only, on loop: <b>Ruqyah (short)</b>, the Sunnah ayahs (Al-Fatiha, Ayat al-Kursi, the end of Al-Baqarah, Al-Ikhlas, Al-Falaq and An-Nas); and <b>Ruqyah (ilaj)</b>, all the ayahs of the RUQYAH key. Tap its star in Mixes to put one on your player.</p>
  <p class="cap">Keys</p>
  <ul>
   <li><b>Prev / Next</b>: one ayah back or forward. <b>Skip</b>: jump to the next surah or item in the mix.</li>
@@ -578,15 +601,15 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
   <li>Mushaf pages: the printed Madinah mushaf, from the free digital copy of the <a href="https://qurancomplex.gov.sa/mushaf-printing" target="_blank" rel="noopener">King Fahd Glorious Quran Printing Complex</a>, with the place of every ayah from <a href="https://github.com/quran-ws/quran-svg" target="_blank" rel="noopener">Quran.ws</a> (CC BY 4.0) and the hizb quarters from <a href="https://github.com/quran-center/quran-meta" target="_blank" rel="noopener">quran-meta</a> (MIT).</li>
   <li>Arabic text on the player and in larger text: Uthmani text by Khaled Hosny (<a href="https://github.com/khaledhosny/quran-data" target="_blank" rel="noopener">quran-data</a>), on the Tanzil base. Fonts: Amiri Quran, Literata (SIL OFL).</li>
   <li>Translations: Somali by Mahmud Muhammad Abduh and English by Sahih International, through <a href="https://tanzil.net" target="_blank" rel="noopener">Tanzil</a> and the open <a href="https://github.com/fawazahmed0/quran-api" target="_blank" rel="noopener">quran-api</a> collection.</li>
-  <li>Your mixes and settings stay in this browser. No accounts, no cookies.</li>
+  <li>Your favourites, mixes and settings stay in this browser: nobody else sees them. No accounts, no cookies.</li>
  </ul>
  <p class="cap">Anonymous counts</p>
- <p>To see roughly where in the world Tilawa is listened to, it sends a short anonymous count when it opens and when something starts playing: what kind of play it is (for example the Ruqyah key, a surah number or a starter mix) and the Qari. The count goes to <a href="https://www.goatcounter.com" target="_blank" rel="noopener">GoatCounter</a>, an open-source counter that uses no cookies, gives you no ID and shows only roughly where a count came from, such as the country. Names you give your own mixes are never sent. If your browser asks sites not to track you, nothing is sent.</p>
+ <p>To see roughly where in the world Tilawa is listened to, it sends a short anonymous count when it opens and when something starts playing: what kind of play it is (for example the Ruqyah key, a surah number or a ready-made mix) and the Qari. The count goes to <a href="https://www.goatcounter.com" target="_blank" rel="noopener">GoatCounter</a>, an open-source counter that uses no cookies, gives you no ID and shows only roughly where a count came from, such as the country. Names you give your own mixes are never sent. If your browser asks sites not to track you, nothing is sent.</p>
  <label class="chk"><input type="checkbox" id="optCount" checked>Send anonymous counts</label>
  <p class="cap">Back up your mixes</p>
  <p>Copy the code below and keep it somewhere safe. Paste it here on another phone to bring your mixes over.</p>
  <textarea id="bkText" aria-label="Mixes backup code" spellcheck="false"></textarea>
- <div class="acts"><button class="btn sm" id="bkCopy">Copy</button><button class="btn sm ghost" id="bkLoad">Load pasted mixes</button><button class="btn sm warn" id="bkReset">Restore starter mixes</button></div>
+ <div class="acts"><button class="btn sm" id="bkCopy">Copy</button><button class="btn sm ghost" id="bkLoad">Load pasted mixes</button><button class="btn sm warn" id="bkReset">Restore ready-made mixes</button></div>
 </div></div>
 
 <div class="toast" id="toast" role="status"></div>
@@ -600,6 +623,6 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;background-ima
 <script src="mushafplan.js?v=1" defer></script>
 <script src="mushaf.js?v=1" defer></script>
 <script src="tally.js?v=1" defer></script>
-<script src="app.js?v=12" defer></script>
+<script src="app.js?v=13" defer></script>
 </body>
 </html>

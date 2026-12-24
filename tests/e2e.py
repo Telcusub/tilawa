@@ -94,10 +94,20 @@ def gc_route(route):
     route.fulfill(status=200, body='', headers={'Content-Type': 'text/plain'})
 
 
-def page(br, w=390, h=844, mobile=True, query='?test=1', gpc=False):
-    ctx = br.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=mobile, has_touch=mobile)
+# someone who has starred eight of the ready-made mixes, so P1 is As-Saffat ⇄ Qaf (a new visitor has none: scenario 20)
+F8 = ['saffat-qaf', 'rand-ayah', 'rand-passage', 'rand-surah', 'amma', 'kursi', 'mulk-sajdah', 'yasin-rahman']
+
+
+def star(ctx, ids):
+    ctx.add_init_script("if (location.protocol.startsWith('http') && !localStorage.getItem('tl.favs')) localStorage.setItem('tl.favs', " + json.dumps(json.dumps(ids)) + ")")
+
+
+def page(br, w=390, h=844, mobile=True, query='?test=1', gpc=False, favs=F8, ua=None):
+    ctx = br.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=mobile, has_touch=mobile, user_agent=ua)
     ctx.route(AUDIO, audio_route)
     ctx.route(re.compile(r'https://[^/]*goatcounter\.com/.*'), gc_route)
+    if favs is not None:
+        star(ctx, favs)
     if gpc:
         ctx.add_init_script("Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true })")
     pg = ctx.new_page()
@@ -346,7 +356,7 @@ with sync_playwright() as p:
     pg.locator('#play').click()
     ctx.close()
 
-    print('9. Mix editor, presets, layout')
+    print('9. Mix editor, layout')
     ctx, pg = page(br)
     pg.locator('.nav[data-v=vMix]').click()
     pg.locator('#newMix').click()
@@ -596,7 +606,7 @@ with sync_playwright() as p:
     pg.locator('#kRuq').click()                                   # pause
     pg.locator('#presets .pre').first.click(); pg.wait_for_timeout(400)
     pg.locator('#play').click(); pg.locator('#presets .pre').first.click(); pg.wait_for_timeout(400)
-    check(ps().count('play/mix/saffat-qaf') == 1, f"a starter mix counts by its id, and a second tap within 20 s isn't counted twice ({ps().count('play/mix/saffat-qaf')})")
+    check(ps().count('play/mix/saffat-qaf') == 1, f"a ready-made mix counts by its id, and a second tap within 20 s isn't counted twice ({ps().count('play/mix/saffat-qaf')})")
     pg.locator('.nav[data-v=vSurah]').click(); pg.wait_for_timeout(200)
     pg.locator('#sList [data-play="67"]').click(); pg.wait_for_timeout(200)
     pg.locator('#plPick button').first.click(); pg.wait_for_timeout(400)
@@ -670,7 +680,7 @@ with sync_playwright() as p:
                inside: [...document.querySelectorAll('#vPlay .fns .key')].every(k => k.querySelector('.lbl')), row: getComputedStyle(document.getElementById('presets')).display }; })()"""
     for tag, w, h in (('iPhone SE in Safari', 375, 553), ('iPhone 15 in Safari', 393, 659), ('iPhone 15 Pro Max in Safari', 430, 739), ('iPhone 15 from the home screen', 393, 852)):
         ctx = br.new_context(viewport={'width': w, 'height': h}, device_scale_factor=3, is_mobile=True, has_touch=True, user_agent=UA15)
-        ctx.route(AUDIO, audio_route)
+        ctx.route(AUDIO, audio_route); star(ctx, F8)
         pg = ctx.new_page(); pg.errors = []; pg.on('pageerror', lambda e, pg=pg: pg.errors.append(str(e)))
         pg.goto(BASE + '/?test=1'); pg.wait_for_function('window.__tl'); pg.wait_for_timeout(300)
         pg.evaluate("window.__tl.startMix({ id: 'adhoc', name: 'Al-Baqarah 282', items: [{ k: 'r', s: 2, a: 282, b: 283 }] })")
@@ -678,12 +688,12 @@ with sync_playwright() as p:
         r = pg.evaluate(fit_js)
         check(r['fits'] and r['keys'], f"{tag} ({w}×{h}): the whole Player fits, Info and Loop keys above the bar ({r['h'][0]} of {r['h'][1]} px)")
         check(r['scrolls'] and r['win'] >= 100, f"{tag}: the longest ayah (2:282) scrolls inside its {r['win']} px window instead of pushing keys off")
-        check(r['cut'] == 0 and r['small'] == 0 and r['inside'] and r['row'] == 'flex', f"{tag}: preset names not cut, no label under 11 px, key names inside the keys, presets in one swipeable row")
+        check(r['cut'] == 0 and r['small'] == 0 and r['inside'] and r['row'] == 'flex', f"{tag}: favourite names not cut, no label under 11 px, key names inside the keys, favourites in one swipeable row")
         if w == 393 and h == 659:
             pg.screenshot(path=str(SHOTS / '14-player-iphone15-safari.png'))
             pg.locator('#presets .pre').nth(6).click(); pg.wait_for_timeout(900)
             vis = pg.evaluate("(() => { const s = document.getElementById('presets').getBoundingClientRect(), b = document.querySelector('#presets .pre.cur').getBoundingClientRect(); return b.left >= s.left - 1 && b.right <= s.right + 1; })()")
-            check(vis, 'the preset that is playing (P7) slides into view in the row')
+            check(vis, 'the favourite that is playing (P7) slides into view in the row')
             m = pg.locator('#mushaf'); m.evaluate('e => e.scrollTop = 200')
             pg.locator('#next').click(); pg.wait_for_timeout(700)
             check(m.evaluate('e => e.scrollTop') == 0, 'each new ayah starts at the top of its window')
@@ -693,11 +703,12 @@ with sync_playwright() as p:
         ctx.close()
     ctx, pg = page(br, 1280, 860, False)
     d = pg.evaluate("(() => ({ side: !!document.getElementById('mushaf2').offsetParent, grid: getComputedStyle(document.getElementById('presets')).display, cols: getComputedStyle(document.getElementById('presets')).gridTemplateColumns.split(' ').length }))()")
-    check(d['side'] and d['grid'] == 'grid' and d['cols'] == 4, f'computer: the wide layout stays as it was (ayah beside the deck, presets in a 4×2 grid) ({d})')
+    check(d['side'] and d['grid'] == 'grid' and d['cols'] == 4, f'computer: the wide layout stays as it was (ayah beside the deck, favourites in a 4×2 grid) ({d})')
     ctx.close()
 
     print('16. Audit fixes: damaged saved mixes, importing a backup twice, keyboard and screen-reader access')
-    ctx, pg = page(br)
+    ctx, pg = page(br, favs=None)
+    pg.evaluate("localStorage.removeItem('tl.favs')")             # saved by a version from before favourites
     pg.evaluate("""localStorage.setItem('tl.mixes', JSON.stringify([{ id: 1 }, 'x', null, { name: '<img src=x onerror=alert(1)>', items: [{ k: 's', s: 36 }] }, { name: 'ok', items: 'nope' }, { name: 'Twin A', items: [{ k: 's', s: 67 }] }, { name: 'Twin B', items: [{ k: 's', s: 67 }] }]))""")
     pg.reload(); pg.wait_for_function('window.__tl'); pg.wait_for_timeout(300)
     ms = pg.evaluate("window.__tl.mixesNow.map(m => [m.id, m.name, m.items.length])")
@@ -985,6 +996,103 @@ with sync_playwright() as p:
     check(pg.evaluate("window.__tl.S.mix.items.length") == 11 and cur(pg).startswith('67:'), f'closing the app keeps the place and the stopping point ({cur(pg)})')
     check(not pg.errors, 'no console errors' + (': ' + str(pg.errors[:2]) if pg.errors else ''))
     ctx.close()
+
+    print('20. Favourites: the buttons on the player are each person\'s own')
+    FAV = 'window.__tl.favsNow.map(id => window.__tl.mixesNow.find(m => m.id === id).name)'
+    ctx, pg = page(br, favs=None)
+    pre = pg.locator('#presets .pre')
+    check(pre.count() == 1 and 'Add your favourites' in pre.first.inner_text() and pg.evaluate(FAV) == [], f'a new visitor: no buttons, only an invitation to add some ({pre.all_inner_texts()})')
+    check('As-Saffat' not in pg.locator('#vPlay').inner_text(), 'nobody else\'s mix is on the player')
+    pg.screenshot(path=str(SHOTS / '30-fav-empty.png'))
+    pg.locator('#play').click(); wait_cur(pg, '1:1', 8)
+    check(cur(pg) == '1:1' and pg.evaluate("window.__tl.S.mix.items.length") == 114, f'Play with nothing chosen: the mushaf from Al-Fatiha, going on ({cur(pg)})')
+    pre.first.click(); pg.wait_for_timeout(200)
+    check(pg.locator('#shFav').is_visible() and pg.locator('#fvNow').is_visible() and 'Al-Fatiha' in pg.locator('#fvNowN').inner_text(), '“+” opens the favourites sheet, and offers what is playing now')
+    pg.screenshot(path=str(SHOTS / '31-fav-sheet.png'))
+    pg.select_option('#fvSurah', '36'); pg.wait_for_timeout(150)
+    check(pg.evaluate(FAV) == ['Ya-Sin'] and 'P1' in pg.locator('#toast').inner_text(), f"a surah in one tap ({pg.locator('#toast').inner_text()})")
+    pg.select_option('#fvSurah', '36'); pg.wait_for_timeout(150)
+    check(pg.evaluate(FAV) == ['Ya-Sin'] and 'already p1' in pg.locator('#toast').inner_text().lower(), 'the same surah twice is not added twice')
+    pg.select_option('#fvSurah', '18'); pg.wait_for_timeout(150)
+    check(pg.evaluate('window.__tl.favsNow')[1] == 'kahf', 'Al-Kahf uses the ready-made one, no copy')
+    pg.locator('#fvNew').click(); pg.wait_for_timeout(200)
+    check(pg.locator('#mxFav').is_checked(), 'a new mix is a favourite unless you untick it')
+    pg.locator('#mxName').fill('My night mix'); pg.select_option('#aS', '67'); pg.locator('#aGo').click(); pg.select_option('#aS', '32'); pg.locator('#aGo').click()
+    pg.locator('#mxSave').click(); pg.wait_for_timeout(200)
+    check(pg.evaluate(FAV) == ['Ya-Sin', 'Al-Kahf', 'My night mix'] and pre.count() == 4, f'the buttons appear as they are made ({pre.all_inner_texts()})')
+    pg.screenshot(path=str(SHOTS / '32-fav-three.png'))
+    pre.nth(2).click(); wait_cur(pg, '67:1', 8)
+    check(cur(pg) == '67:1' and 'p3 my night mix' in pg.locator('#lMix').inner_text().lower(), f"P3 plays it ({pg.locator('#lMix').inner_text()})")
+    pg.locator('#kRand').click(); pg.locator('#rSave').click(); pg.wait_for_timeout(150)
+    check(pg.evaluate('window.__tl.favsNow')[3] == 'rand-ayah' and 'P4' in pg.locator('#toast').inner_text(), f"Random: Add to favourites, using the ready-made one when it is the same ({pg.evaluate(FAV)[3]})")
+    pg.locator('#shRand .js-close').click()
+    pg.locator('.nav[data-v=vSurah]').click(); pg.locator('#sList [data-play="55"]').click(); pg.locator('#plFav').click(); pg.wait_for_timeout(150)
+    check(pg.evaluate(FAV)[4] == 'Ar-Rahman', 'a surah\'s sheet: Add to favourites')
+    pg.locator('.nav[data-v=vMix]').click(); pg.wait_for_timeout(200)
+    heads = pg.locator('#mList h2').all_inner_texts()
+    check([h.lower() for h in heads] == ['your favourites', 'ready-made mixes'], f'Mixes: yours apart from the ready-made ones ({heads})')
+    pg.screenshot(path=str(SHOTS / '33-fav-mixes.png'), full_page=False)
+    pg.locator('#mList [data-up="4"]').click()
+    check(pg.evaluate(FAV)[3] == 'Ar-Rahman', '↑ moves a favourite up one button')
+    pg.locator('#mList [data-g=fav] [data-fav]').nth(4).click(); pg.wait_for_timeout(100)
+    check(len(pg.evaluate(FAV)) == 4 and pg.locator('#mList [data-g=ready] [data-fav=rand-ayah]').count() == 1, 'its star takes it off the player, and it stays in Mixes')
+    pg.locator('#mList [data-g=fav] [data-fav]').nth(2).click(); pg.wait_for_timeout(100)
+    check(pg.locator('#mList h2').all_inner_texts()[1].lower() == 'your other mixes' and 'My night mix' in pg.locator('#mList [data-g=mine]').inner_text(), 'a mix of your own that is off the player is under “Your other mixes”')
+    pg.locator('#mList [data-g=mine] [data-fav]').first.click(); pg.wait_for_timeout(100)
+    for x in ('saffat-qaf', 'amma', 'kursi', 'quls'):
+        pg.locator(f'#mList [data-fav="{x}"]').click()
+    pg.wait_for_timeout(100)
+    check(len(pg.evaluate(FAV)) == 8 and pre.count() == 8 and pg.locator('#presets .add').count() == 0, 'eight at most: the “+” goes when they are all taken')
+    pg.locator('#mList [data-fav="rand-ayah"]').click(); pg.wait_for_timeout(100)
+    check(len(pg.evaluate(FAV)) == 8 and 'taken' in pg.locator('#toast').inner_text().lower(), f"a ninth is refused, and says why ({pg.locator('#toast').inner_text()})")
+    pg.locator('#newMix').click(); pg.wait_for_timeout(150)
+    check(pg.locator('#mxFav').is_disabled() and not pg.locator('#mxFav').is_checked(), 'a new mix can still be made: it is kept in Mixes')
+    pg.locator('#shMix .js-close').click()
+    pg.locator('#mList [data-g=fav] [data-edit]').nth(3).click(); pg.locator('#mxDel').click(); pg.locator('#mxDel').click(); pg.wait_for_timeout(200)
+    check('My night mix' not in pg.evaluate(FAV) and len(pg.evaluate(FAV)) == 7, 'deleting a mix empties its button')
+    want = pg.evaluate(FAV)
+    pg.reload(); pg.wait_for_function('window.__tl'); pg.wait_for_timeout(300)
+    check(pg.evaluate(FAV) == want, f'they are still there next time ({want})')
+    pg.locator('.nav[data-v=vPlay]').click(); pg.locator('#kInfo').click(); pg.wait_for_timeout(150)
+    code = pg.locator('#bkText').input_value()
+    check(not pg.errors, 'no console errors' + (': ' + str(pg.errors[:2]) if pg.errors else ''))
+    ctx.close()
+
+    ctx, pg = page(br, favs=None)
+    pg.locator('#kInfo').click(); pg.locator('#bkText').fill(code); pg.locator('#bkLoad').click(); pg.wait_for_timeout(200)
+    check(pg.evaluate(FAV) == want, f'another phone, with the backup code: the same buttons in the same order ({pg.evaluate(FAV)})')
+    pg.locator('#bkText').fill(code); pg.locator('#bkLoad').click(); pg.wait_for_timeout(200)
+    check(pg.evaluate(FAV) == want, 'and loading it twice changes nothing')
+    ctx.close()
+    ctx, pg = page(br, favs=None)
+    pg.locator('#kInfo').click(); pg.locator('#bkText').fill(json.dumps([{'name': 'From before', 'items': [{'k': 's', 's': 19}]}])); pg.locator('#bkLoad').click(); pg.wait_for_timeout(200)
+    check(pg.evaluate(FAV) == ['From before'], 'a code from before favourites: your own mixes in it become favourites')
+    pg.locator('#shInfo .js-close').click()
+    pg.evaluate("window.__tl.startMix({ id: 'adhoc', name: '36 Ya-Sin', items: [{ k: 's', s: 36 }] })"); wait_cur(pg, '36:1', 8)
+    pg.locator('#presets .add').click(); pg.locator('#fvNow').click(); pg.wait_for_timeout(200)
+    check(pg.evaluate(FAV) == ['From before', 'Ya-Sin'] and not pg.locator('#shFav').is_visible() and pg.evaluate('window.__tl.S.want'), '“Playing now” becomes a favourite, and goes on playing')
+    check(not pg.errors, 'no console errors' + (': ' + str(pg.errors[:2]) if pg.errors else ''))
+    ctx.close()
+
+    old = """(() => { const S = window.__tl.mixesNow.map(m => JSON.parse(JSON.stringify(m))), own = (id, name, s) => ({ id, name, items: s.map(x => ({ k: 's', s: x })), order: 'fwd', loop: false, rec: '' });
+      %s; localStorage.setItem('tl.mixes', JSON.stringify(S)); localStorage.setItem('tl.starters', JSON.stringify(S.map(m => m.id))); localStorage.removeItem('tl.favs'); })()"""
+    for what, change, expect in (
+            ('someone who made two mixes', "S.push(own('mA', 'Fajr', [36, 67]), own('mB', 'Isha', [32]))", ['Fajr', 'Isha']),
+            ('someone who moved their mix, and Al-Kahf, to the top', "S.unshift(own('mA', 'Fajr', [36, 67])); S.splice(1, 0, S.splice(S.findIndex(m => m.id === 'kahf'), 1)[0])", ['Fajr', 'Al-Kahf']),
+            ('someone who edited a ready-made mix', "S.find(m => m.id === 'amma').items.push({ k: 's', s: 36 })", ['Juz Amma shuffle']),
+            ('someone who only pressed the Order key on a ready-made mix', "S[0].order = 'shuf'", [])):
+        ctx, pg = page(br, favs=None)
+        pg.evaluate(old % change); pg.reload(); pg.wait_for_function('window.__tl'); pg.wait_for_timeout(300)
+        n = pg.evaluate('window.__tl.mixesNow.length')
+        check(pg.evaluate(FAV) == expect and n >= 13, f'updating the app: {what} keeps {expect or "no buttons"}, and every mix is still in Mixes ({n})')
+        check(not pg.errors, 'no errors')
+        ctx.close()
+    for w, h in ((375, 553), (320, 568), (393, 659)):
+        for ids in ([], ['kahf'], F8[:5]):
+            ctx, pg = page(br, w, h, favs=ids, ua=UA15)
+            r = pg.evaluate("(() => { const v = document.getElementById('vPlay'), a = document.querySelector('#presets .add'), t = a.querySelector('.nm'); return { h: [v.scrollHeight, v.clientHeight], win: document.getElementById('mushaf').clientHeight, cut: t.scrollWidth > t.clientWidth + 1 || t.scrollHeight > t.clientHeight + 1, box: a.getBoundingClientRect().height }; })()")
+            check((w == 320 or r['h'][0] <= r['h'][1] + 1) and not r['cut'] and r['box'] >= 44, f"{w}×{h}, {len(ids)} favourites: fits, and the “+” reads in full ({r})")
+            ctx.close()
 
     ctx, pg = page(br, 360, 740)
     pg.locator('#kRuq').click(); pg.wait_for_timeout(1200)

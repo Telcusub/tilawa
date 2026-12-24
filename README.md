@@ -25,7 +25,8 @@ Most Quran players start a surah and play it to the end. Tilawa lets you choose 
 - **Mixes**: put together surahs, ayah ranges, a juz, or random picks, in any order. Example: *As-Saffat ⇄ Qaf* plays As-Saffat then Qaf, then Qaf then As-Saffat, and loops.
 - **Order**: in order, vice versa (last first), both ways (in order, then vice versa), or shuffle (a new random order each round, never the same item twice in a row). Change it while playing with the ORDER key.
 - **Random**: one ayah, a passage of 3 to 20 ayahs, or a whole surah, from the whole Quran, Juz Amma, Juz 28–30, Makki or Madani surahs, any juz or within one surah. Random surah plays every surah in its range once before any repeats.
-- **8 presets**: your first 8 mixes. On a phone they sit in one row you can swipe, and the whole player fits one screen (a long ayah scrolls inside its window). Starters: As-Saffat ⇄ Qaf, Random ayah, Random passage, Random surah, Juz Amma shuffle, Ayat al-Kursi + end of Al-Baqarah, Al-Mulk · As-Sajdah, Ya-Sin · Ar-Rahman · Al-Waqi'ah. Also in Mixes: Al-Kahf, the last three surahs, Ruqyah (short), Ruqyah (ilaj) and Al-Baqarah for the home.
+- **Your favourites**: up to 8 buttons on the player, P1 to P8, and only yours. They are empty until you add a surah or a mix, they stay in your own browser, and nobody else sees them. See [How to add a favourite](#how-to-add-a-favourite).
+- **Ready-made mixes** to start from, in Mixes: As-Saffat ⇄ Qaf, Random ayah, Random passage, Random surah, Juz Amma shuffle, Ayat al-Kursi + end of Al-Baqarah, Al-Mulk · As-Sajdah, Ya-Sin · Ar-Rahman · Al-Waqi'ah, Al-Kahf, the last three surahs, Ruqyah (short), Ruqyah (ilaj) and Al-Baqarah for the home. Tap the star next to one to put it on your player.
 - **46 reciters**: Alafasy, Abdul Basit, Husary, Minshawi, Sudais, Shuraim, Maher, Ghamdi, Shatri, Ajamy, Dossari, Qatami, Muhammad Ayyub, Abdulrashid Ali Sufi and more. Set one for everything, one per mix, one per item, or "a different reciter each time". **Change reciter while playing** with the **QARI** key on the player: turn the wheel (flick it and it glides on, then lands with a soft spring; it clicks as each name passes, and the click can be switched off) or tap a name, and the Qari that lands in the lit band takes over. The ayah playing now starts again in the new voice and everything after it follows.
 - **Play on, surah after surah**: tap a surah and choose **This surah only**, **Keep going** (to the end of the mushaf), or **stop where you choose**, at any surah and ayah. See [How to play on from a surah](#how-to-play-on-from-a-surah).
 - **Read: the printed Madinah mushaf**: the 604 pages as the King Fahd Complex prints them, 15 lines to a page, every page ending with a whole ayah, with the juz, hizb, quarter and sajdah marks, in a blue and gold frame. Swipe to turn the page, or let the recitation turn it.
@@ -131,9 +132,18 @@ Pick any surahs, ayahs or juz and play them in the order you want. Example: **As
 - **From the Surahs list**: tap **+** next to any surah to add it to a mix you already have.
 - **Change it later**: in **Mixes**, tap the pencil next to the mix.
 
-**Put a mix on a preset button**: the player's buttons P1 to P8 are your first eight mixes. A new mix goes to the bottom of the list; in **Mixes**, tap **↑** next to it until it is in the top eight.
+## How to add a favourite
 
-**Keep your mixes safe**: **Info** on the player gives you a backup code. Copy it somewhere safe, and paste it into Info on another phone to bring your mixes over.
+Tap **+** on the player, then one of these:
+
+- **Playing now**: keeps what you are listening to.
+- **Make a new mix**: a mix you save becomes a favourite by itself (untick **A favourite** to keep it only in Mixes).
+- **Add a surah**: choose it from the list. You can also tap a surah in **Surahs**, then **Add to favourites**.
+- **Tap a mix**: any mix of yours, or a ready-made one.
+
+In **Mixes**, a tap on the star takes a favourite off the player (the mix itself stays), and **↑** moves it to an earlier button. With no favourites and nothing played before, **Play** starts the mushaf from Al-Fatiha.
+
+**Keep your mixes safe**: **Info** on the player gives you a backup code. Copy it somewhere safe, and paste it into Info on another phone to bring your mixes and favourites over.
 
 ## How playback works
 
