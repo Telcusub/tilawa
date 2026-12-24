@@ -1,6 +1,7 @@
 /* Reciters (Hafs 'an 'Asim). Audio is streamed straight from EveryAyah.com (one MP3 per ayah);
    when a file can't be reached the player tries the reciter's other EveryAyah folder, then the
    Al Quran Cloud CDN (cdn.islamic.network) where that reciter is also published.
+   A reciter with no folder comes as one MP3 per surah: whole.js says where each ayah is.
    Every folder was checked against everyayah.com/data/ (1 Dec 2026).
    Fields: [id, name, style, EveryAyah folder, second (lighter) EveryAyah folder or '', Al Quran Cloud edition or ''] */
 var RECITERS = [
@@ -23,6 +24,7 @@ var RECITERS = [
  ['nrifai','Nabil Ar-Rifai','Murattal','Nabil_Rifa3i_48kbps','',''],
  ['hudhaify','Ali Al-Hudhaifi','Murattal','Hudhaify_128kbps','Hudhaify_64kbps','ar.hudhaify'],
  ['ayyub','Muhammad Ayyub','Murattal','Muhammad_Ayyoub_128kbps','Muhammad_Ayyoub_64kbps','ar.muhammadayyoub'],
+ ['sufi','Abdulrashid Ali Sufi','Murattal','','',''],
  ['jibreel','Muhammad Jibreel','Murattal','Muhammad_Jibreel_128kbps','Muhammad_Jibreel_64kbps','ar.muhammadjibreel'],
  ['basfar','Abdullah Basfar','Murattal','Abdullah_Basfar_192kbps','Abdullah_Basfar_64kbps','ar.abdullahbasfar'],
  ['dossari','Yasser Ad-Dossari','Murattal','Yasser_Ad-Dussary_128kbps','',''],

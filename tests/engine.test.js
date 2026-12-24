@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { SURAH, JUZ } = require('../meta.js');
 const { RECITERS } = require('../reciters.js');
+const { WHOLE } = require('../whole.js');
 const TL = require('../engine.js');
 
 function seeded(seed) { // small deterministic RNG (mulberry32)
@@ -27,7 +28,7 @@ test('metadata is complete', () => {
 test('reciter ids are unique and every reciter has a folder', () => {
   const ids = RECITERS.map((r) => r[0]);
   assert.equal(new Set(ids).size, ids.length);
-  for (const r of RECITERS) { assert.ok(r[3] && !/\s/.test(r[3]), r[0]); assert.equal(r.length, 6); }
+  for (const r of RECITERS) { assert.ok(WHOLE[r[0]] ? r[3] === '' : r[3] && !/\s/.test(r[3]), r[0]); assert.equal(r.length, 6); }
 });
 
 test('As-Saffat then Qaf, both ways: basmala, every ayah, then the reverse', () => {
@@ -246,4 +247,33 @@ test('a reciter picked while playing wins from the next track on, over the mix a
   assert.ok(r.filter((t) => t.s === 113).every((t) => t.rec !== 'alafasy' && t.rec === r.find((x) => x.s === 113).rec));   // …then a new one per surah
   eng.setLiveRec('nobody');
   assert.equal(eng.liveRec, 'ayyub');
+});
+
+test('one-file-per-surah reciters: a start for every ayah, in order, inside the file', () => {
+  for (const [id, w] of Object.entries(WHOLE)) {
+    assert.ok(TL.REC[id], id); assert.equal(w.t.length, 114); assert.equal(w.size.length, 114); assert.equal(w.head.length, 114);
+    let n = 0;
+    for (let s = 1; s <= 114; s++) {
+      const last = SURAH[s - 1][4], x = TL.span(id, s, 1, last);
+      assert.equal(x.marks.length, last, `${id} ${s}`); n += last;
+      for (let i = 1; i < last; i++) assert.ok(x.marks[i] - x.marks[i - 1] > 0.4, `${id} ${s}:${i + 1}`);
+      assert.ok(x.marks[last - 1] + 0.5 < (w.size[s - 1] - w.head[s - 1]) / (w.kbps / 8) / 1000, `${id} ${s} ends inside the file`);
+      assert.equal(x.to, Infinity); assert.equal(x.until, w.size[s - 1] - 1);
+      if (s !== 1 && s !== 9) assert.ok(x.marks[0] > 2.8 && x.marks[0] < 5.5, `${id} ${s}: the basmala comes before ayah 1`);
+    }
+    assert.equal(n, 6236);
+  }
+});
+
+test('span: where ayahs sit in a surah file, in seconds and bytes', () => {
+  const w = WHOLE.sufi, a = TL.span('sufi', 112, 0, 2), b = TL.span('sufi', 112, 3, 4), one = TL.span('sufi', 112, 3, 3);
+  assert.equal(a.url, 'https://server16.mp3quran.net/soufi/Rewayat-Hafs-A-n-Assem/112.mp3');
+  assert.equal(a.marks[0], 0); assert.equal(a.marks.length, 3); assert.equal(a.from, w.head[111]);
+  assert.ok(Math.abs(a.to - b.marks[0] - 0.07) < 1e-9);              // a piece ends just inside the pause before the next ayah
+  assert.ok(Math.abs((a.until - w.head[111]) / 16000 - a.to) < 0.001);
+  assert.ok(Math.abs((b.from - w.head[111]) / 16000 - (b.marks[0] - 0.06)) < 0.001);
+  assert.ok(one.to < Infinity && one.until < b.until);
+  assert.equal(TL.span('alafasy', 112, 1, 4), null);
+  assert.deepEqual(TL.sources({ s: 112, a: 2, rec: 'sufi' }), [a.url]);
+  assert.deepEqual(TL.sources({ s: 112, a: 0, rec: 'sufi' }), [a.url]);   // the basmala is the one he recites in that surah
 });

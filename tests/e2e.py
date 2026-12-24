@@ -20,8 +20,34 @@ TONES = [(FX / f).read_bytes() for f in ('a.mp3', 'b.mp3', 'c.mp3')]
 NOMINAL = [0.6, 0.75, 0.9]
 asked, problems = [], []
 passed = 0
-policy = {'cors': {'everyayah.com': True, 'cdn.islamic.network': True}, 'fail': []}
-AUDIO = re.compile(r'https://(everyayah\.com|cdn\.islamic\.network)/.*')
+policy = {'cors': {'everyayah.com': True, 'cdn.islamic.network': True, 'server16.mp3quran.net': True}, 'fail': [], 'resized': False}
+AUDIO = re.compile(r'https://(everyayah\.com|cdn\.islamic\.network|server16\.mp3quran\.net)/.*')
+WHOLE = json.loads(re.search(r'var WHOLE = (\{.*?\]\}\});', (FX.parent.parent / 'whole.js').read_text(), re.S).group(1))
+FRAMES = (FX / 'surah-frames.mp3').read_bytes()
+slices = []                              # byte ranges the page's own code asked for (downloading ahead)
+
+
+def surah_route(route, hdr):
+    """A server like mp3quran.net: one 128 kbps file per surah, of the real size, cover picture first, served in pieces."""
+    s = int(re.search(r'/(\d{3})\.mp3', route.request.url).group(1))
+    w = WHOLE['sufi']
+    size, head = w['size'][s - 1] + (5000 if policy['resized'] else 0), w['head'][s - 1]
+    m = re.match(r'bytes=(\d+)-(\d*)', route.request.headers.get('range', ''))
+    a, b = (int(m.group(1)), int(m.group(2)) if m.group(2) else size - 1) if m else (0, size - 1)
+    if route.request.resource_type == 'fetch':
+        slices.append((s, a, b))
+    b = min(b, size - 1, a + 3_000_000)
+    n = head - 10
+    tag = b'ID3\x04\x00\x00' + bytes([(n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127])
+    out = bytearray()
+    if a < head:
+        out += (tag + bytes(n))[a:min(b + 1, head)]
+    at = max(a, head) - head
+    left = b + 1 - a - len(out)
+    k = at % len(FRAMES)
+    out += (FRAMES * (left // len(FRAMES) + 2))[k:k + left]
+    hdr = {**hdr, 'Content-Range': f'bytes {a}-{b}/{size}', 'Access-Control-Expose-Headers': 'Content-Range'}
+    route.fulfill(status=206 if m else 200, body=bytes(out), headers=hdr)
 
 
 def check(cond, what):
@@ -54,6 +80,8 @@ def audio_route(route):
         return
     if any(re.search(p, url) for p in policy['fail']):
         route.fulfill(status=404, body='not found', headers=hdr)
+    elif 'mp3quran' in host:
+        surah_route(route, hdr)
     else:
         route.fulfill(status=200, body=TONES[ayah_of(url) % 3], headers=hdr)
 
@@ -185,7 +213,7 @@ with sync_playwright() as p:
     ctx.close()
 
     print('3. EveryAyah blocks downloading ahead, the CDN allows it: the CDN copy is joined instead')
-    policy['cors'] = {'everyayah.com': False, 'cdn.islamic.network': True}
+    policy['cors'] = {'everyayah.com': False, 'cdn.islamic.network': True, 'server16.mp3quran.net': True}
     ctx, pg = page(br)
     n0 = len(asked)
     m0 = mark(pg)
@@ -201,7 +229,7 @@ with sync_playwright() as p:
     ctx.close()
 
     print('4. No server allows it: each ayah streams, and the switch still happens at the loop (lock-screen safe)')
-    policy['cors'] = {'everyayah.com': False, 'cdn.islamic.network': False}
+    policy['cors'] = {'everyayah.com': False, 'cdn.islamic.network': False, 'server16.mp3quran.net': True}
     ctx, pg = page(br)
     m0 = mark(pg)
     pg.evaluate("window.__tl.startMix({ id: 't4', name: 'T4', items: [{ k: 'r', s: 112, a: 1, b: 4 }, { k: 's', s: 113 }] })")
@@ -214,7 +242,7 @@ with sync_playwright() as p:
     ctx.close()
 
     print('5. A missing file falls back to the next source; an ayah missing everywhere is skipped')
-    policy['cors'] = {'everyayah.com': True, 'cdn.islamic.network': True}
+    policy['cors'] = {'everyayah.com': True, 'cdn.islamic.network': True, 'server16.mp3quran.net': True}
     before55 = 4901                                         # ayahs before Ar-Rahman (TL.globalNo(55, 1) - 1)
     policy['fail'] = [r'Alafasy_128kbps/055004', r'Alafasy_64kbps/055004', r'Alafasy_(128|64)kbps/055005', r'cdn\.islamic\.network/quran/audio/\d+/ar\.alafasy/' + str(before55 + 5) + r'\.mp3']
     ctx, pg = page(br)
@@ -342,7 +370,7 @@ with sync_playwright() as p:
     ctx.close()
 
     print('10. Change reciter mid-play: Alafasy → Muhammad Ayyub, from the ayah playing now')
-    policy['cors'] = {'everyayah.com': True, 'cdn.islamic.network': True}
+    policy['cors'] = {'everyayah.com': True, 'cdn.islamic.network': True, 'server16.mp3quran.net': True}
     ctx, pg = page(br)
     check(pg.locator('#volrow').is_visible(), 'volume slider shown where the browser obeys it (Android, computers)')
     check(pg.locator('#kRec').inner_text().strip() == 'QARI' and pg.locator('#kRec svg.chev').count() == 1, 'the reciter key reads QARI, with a selector arrow')
@@ -388,7 +416,7 @@ with sync_playwright() as p:
     w0 = pg.evaluate(wheel_js)
     check(w0['at'] == 'alafasy' and w0['checked'] == 'alafasy', f"opens on your reciter, in the band ({w0['at']})")
     check(abs(w0['mid']) < 1, f"the name sits exactly in the middle of the band ({w0['mid']:.2f} px)")
-    check(pg.locator('#recList input[name=rec]').count() == 46, '46 choices (a different one each time + 45 reciters)')
+    check(pg.locator('#recList input[name=rec]').count() == 47, '47 choices (a different one each time + 46 reciters)')
     check(5 <= w0['shown'] <= 9, f"only the names near the band are drawn ({w0['shown']} of 46)")
     box = pg.locator('#wheel').bounding_box()
     cx, cy = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
@@ -697,6 +725,87 @@ with sync_playwright() as p:
     side = pg.evaluate("(() => { const a = document.querySelector('aside.side'), m = document.getElementById('mushaf2'); return { hidden: a.getAttribute('aria-hidden'), shown: !!m.offsetParent, text: m.textContent.trim().length > 10, tab: m.tabIndex }; })()")
     check(side['hidden'] is None and side['shown'] and side['text'] and side['tab'] == 0, f'computer: the ayah beside the deck is readable by screen readers and the keyboard ({side})')
     check(pg.evaluate("[...document.querySelectorAll('.mushaf')].filter(m => m.offsetParent).length") == 1, 'computer: only one ayah box is shown, so nothing is read twice')
+    ctx.close()
+
+    print('17. Sheikh Abdulrashid Ali Sufi: one MP3 per surah, cut at the ayahs')
+    T = {}
+    for i, enc in enumerate(WHOLE['sufi']['t']):
+        x, T[i + 1] = 0, []
+        for d in enc.split(' '):
+            x += int(d, 36); T[i + 1].append(x / 1000)
+    logs = lambda pg: pg.evaluate('window.__tl.log.filter(x => x.startsWith("src:"))')
+    now = lambda pg: pg.evaluate('window.__tl.au.currentTime')
+    play = lambda pg, items, more='': pg.evaluate("([items]) => window.__tl.startMix({ id: 'adhoc', name: 'Sufi test', rec: 'sufi', loop: false, items: items })", [items])
+    ctx, pg = page(br)
+    del slices[:]
+    play(pg, [{'k': 's', 's': 112}, {'k': 's', 's': 113}])
+    wait_cur(pg, '112:0', 10); pg.wait_for_timeout(700)
+    check(logs(pg) == ['src:win:5'], f'the surah starts at once, streaming his own recording: basmala and 4 ayahs in one piece ({logs(pg)})')
+    check(pg.locator('#lRec').inner_text().lower() == 'abdulrashid ali sufi', 'the LCD names him')
+    pg.locator('#next').click(); pg.locator('#next').click(); pg.wait_for_timeout(400)
+    check(cur(pg) == '112:2' and abs(now(pg) - T[112][1]) < 1.2 and now(pg) >= T[112][1] - 0.05, f'Next goes to the exact start of the ayah in the file ({now(pg):.2f} s; ayah 2 starts at {T[112][1]:.2f} s)')
+    pg.locator('#prev').click(); pg.wait_for_timeout(300)
+    check(cur(pg) == '112:1' and abs(now(pg) - T[112][0]) < 1, 'Prev goes back one ayah')
+    pg.evaluate(f'window.__tl.au.currentTime = {T[112][2] - 0.6}'); wait_cur(pg, '112:3', 5)
+    check(cur(pg) == '112:3', 'the ayah on the screen changes when the recitation reaches it')
+    want = (113, WHOLE['sufi']['head'][112], WHOLE['sufi']['size'][112] - 1)
+    check(want in slices, f'surah 113 is downloaded ahead meanwhile ({slices})')
+    dur = pg.evaluate('window.__tl.au.duration')
+    pg.evaluate(f'window.__tl.au.currentTime = {dur - 0.8}'); wait_cur(pg, '113:0', 6); pg.wait_for_timeout(400)
+    check(logs(pg)[-1] == 'src:blob:6', f'then 113 follows from the copy downloaded ahead ({logs(pg)})')
+    marks = pg.evaluate('window.__tl.S.ch.marks')
+    check(marks[0] == 0 and all(abs(m - t) < 0.06 for m, t in zip(marks[1:], T[113])), f'its ayah marks match the timings ({[round(m, 2) for m in marks]})')
+    ctx.close()
+
+    ctx, pg = page(br)
+    del slices[:]
+    play(pg, [{'k': 'r', 's': 2, 'a': 255, 'b': 255}, {'k': 'r', 's': 36, 'a': 1, 'b': 5}, {'k': 'r', 's': 67, 'a': 3, 'b': 4}])
+    wait_cur(pg, '2:255', 10); pg.wait_for_timeout(900)
+    check(T[2][254] - 0.05 <= now(pg) <= T[2][254] + 2.5, f'Ayat al-Kursi alone: starts at its place inside the 2-hour surah ({now(pg):.1f} s)')
+    pg.evaluate("""() => { const au = window.__tl.au; window.__max = 0; const id = setInterval(() => { if (window.__tl.S.cur.s === 2) window.__max = Math.max(window.__max, au.currentTime); else clearInterval(id); }, 5); }""")
+    pg.evaluate(f'window.__tl.au.currentTime = {T[2][255] - 1.2}')
+    wait(pg, "window.__tl.S.cur.s === 36", 6, 'the end of 2:255')
+    over = pg.evaluate('window.__max') - T[2][255] - 0.07
+    check(-0.12 < over < 0.12, f'and stops in the pause before 2:256, without running into it ({over * 1000:+.0f} ms)')
+    pg.wait_for_timeout(500)
+    a, b = (WHOLE['sufi']['head'][35] + int(16 * x) for x in (0, T[36][5] * 1000))
+    got = [x for x in slices if x[0] == 36]
+    check(got and got[0][1] == a and abs(got[0][2] - b - 70 * 16) <= 16, f'Ya-Sin 1-5 with its basmala: only that piece is downloaded ({got} of {WHOLE["sufi"]["size"][35]} bytes)')
+    check(logs(pg)[-1] == 'src:blob:6', f'played from that piece ({logs(pg)[-1]})')
+    pg.locator('#skip').click(); wait_cur(pg, '67:3', 6); pg.wait_for_timeout(600)
+    dur = pg.evaluate('window.__tl.au.duration')
+    check(logs(pg)[-1] == 'src:blob:2' and abs(dur - (T[67][4] - T[67][2] + 0.13)) < 0.1, f'ayahs from the middle of a surah: the piece is as long as those two ayahs ({dur:.2f} s)')
+    ctx.close()
+
+    ctx, pg = page(br)
+    pg.evaluate("window.__tl.startMix({ id: 'adhoc', name: 'x', items: [{ k: 's', s: 37 }] })")
+    wait_cur(pg, '37:2', 15)
+    pg.locator('#kRec').click(); pg.wait_for_timeout(150)
+    pg.locator('#recList input[value=sufi]').dispatch_event('click')
+    wait(pg, "window.__tl.set.rec === 'sufi'", 5, 'Sufi'); at = cur(pg); pg.locator('#shRec .js-close').click(); pg.wait_for_timeout(900)
+    a0 = int(at.split(':')[1])
+    check(pg.evaluate('window.__tl.S.cur.rec') == 'sufi' and T[37][a0 - 1] - 0.05 <= now(pg) <= T[37][a0 - 1] + 3, f'changing to him mid-surah: the ayah playing ({at}) starts again in his voice')
+    t0 = now(pg)
+    pg.evaluate("window.__tl.au.dispatchEvent(new Event('error'))"); pg.wait_for_timeout(1500)
+    check(t0 - 0.5 <= now(pg) <= t0 + 4 and pg.evaluate('!window.__tl.au.paused') and pg.evaluate('window.__tl.S.cur.s') == 37, f'the line drops in the middle of the surah: it picks up where it was ({t0:.1f} → {now(pg):.1f} s)')
+    pg.evaluate("document.getElementById('kInfo').click()"); pg.wait_for_timeout(150)
+    check('mp3quran' in pg.locator('#shInfo').inner_text().lower(), 'Info credits MP3Quran.net and the timings')
+    ctx.close()
+
+    for name, cors, resized in (('his server stops allowing pieces (or an iPhone older than iOS 16)', False, False), ('the file on his server was replaced', True, True)):
+        policy['cors']['server16.mp3quran.net'], policy['resized'] = cors, resized
+        ctx, pg = page(br)
+        play(pg, [{'k': 'r', 's': 112, 'a': 1, 'b': 2}, {'k': 'r', 's': 113, 'a': 2, 'b': 3}])
+        wait_cur(pg, '112:0', 10); pg.wait_for_timeout(500)
+        pg.evaluate(f'window.__tl.au.currentTime = {T[112][2] - 0.8}')
+        wait_cur(pg, '113:2', 6); pg.wait_for_timeout(700)
+        check(all(x.startswith('src:win') for x in logs(pg)) and len(logs(pg)) == 2 and T[113][1] - 0.05 <= now(pg) <= T[113][1] + 2, f'{name}: it streams instead, still from the right place ({logs(pg)})')
+        ctx.close()
+    policy['cors']['server16.mp3quran.net'], policy['resized'] = True, False
+    ctx, pg = page(br)
+    pg.evaluate('window.__tl.set.basm = false')
+    play(pg, [{'k': 's', 's': 114}]); wait_cur(pg, '114:1', 10); pg.wait_for_timeout(500)
+    check(T[114][0] - 0.05 <= now(pg) <= T[114][0] + 2, f'basmala switched off: starts straight at ayah 1 ({now(pg):.1f} s)')
     ctx.close()
 
     iph = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=3, is_mobile=True, has_touch=True,

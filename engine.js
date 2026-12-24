@@ -15,16 +15,16 @@
    Track:  { s, a, rec, item, first, last }  a = 0 is the basmala before ayah 1; a dua track is { d, s: 0, a: 0 } */
 (function (root) {
   // In the page, meta.js and reciters.js are loaded first and put their tables on window (they use var).
-  const M = typeof module !== 'undefined' ? Object.assign({}, require('./meta.js'), require('./reciters.js'), require('./duas.js')) : root;
+  const M = typeof module !== 'undefined' ? Object.assign({}, require('./meta.js'), require('./reciters.js'), require('./whole.js'), require('./duas.js')) : root;
   const { SURAH, JUZ, RECITERS } = M;
-  const DUAS = M.DUAS || {};
+  const DUAS = M.DUAS || {}, WHOLE = M.WHOLE || {};
   const COUNT = SURAH.map((x) => x[4]);
   const START = [];
   let g = 1;
   for (const c of COUNT) { START.push(g); g += c; }
   const TOTAL = g - 1;
   const REC = {};
-  for (const r of RECITERS) REC[r[0]] = { id: r[0], name: r[1], style: r[2], folder: r[3], lite: r[4], cdn: r[5] };
+  for (const r of RECITERS) REC[r[0]] = { id: r[0], name: r[1], style: r[2], folder: r[3], lite: r[4], cdn: r[5], whole: WHOLE[r[0]] || null };
 
   const clampS = (s) => Math.min(114, Math.max(1, Math.round(+s) || 1));
   const globalNo = (s, a) => START[s - 1] + a - 1;
@@ -138,11 +138,34 @@
     };
   }
 
+  const pad3 = (n) => String(n).padStart(3, '0');
+  const STARTS = {};
+  function starts(id, s) {             // start of every ayah of surah s in this reciter's surah file, in ms
+    const k = id + s;
+    if (!STARTS[k]) { let at = 0; STARTS[k] = REC[id].whole.t[s - 1].split(' ').map((x) => (at += parseInt(x, 36))); }
+    return STARTS[k];
+  }
+  /* Ayahs a..b of surah s, for a reciter who comes as one MP3 per surah (whole.js). a = 0 takes in the basmala he
+     recites at the start of that surah. Returns { url, marks: start of each ayah in seconds, to: end in seconds
+     (Infinity = the end of the file), from / until: the same piece as byte positions, size: of the whole file }. */
+  function span(id, s, a, b) {
+    const w = REC[id] && REC[id].whole;
+    if (!w) return null;
+    const t = starts(id, s), at = (x) => (x === 0 ? 0 : t[x - 1]), head = w.head[s - 1], size = w.size[s - 1], bpm = w.kbps / 8;   // bytes per ms: constant bit rate
+    const marks = [];
+    for (let x = a; x <= b; x++) marks.push(at(x) / 1000);
+    const end = b < t.length ? t[b] + 70 : Infinity;       // 70 ms into the pause after it, so the last sound fades out by itself
+    return { url: w.base + pad3(s) + '.mp3', marks, to: end / 1000, size, head, bpm,
+      from: head + Math.max(0, Math.floor((at(a) - 60) * bpm)),        // 60 ms early: a decoder needs a frame or two to get going
+      until: end === Infinity ? size - 1 : Math.min(size - 1, head + Math.ceil(end * bpm)) };
+  }
+
   function sources(t, lite) {          // every URL worth trying for a track, best first
     if (t.d) return [`dua/${t.d}.mp3`];
     const r = REC[t.rec] || REC.alafasy;
+    if (r.whole) return [r.whole.base + pad3(t.s) + '.mp3'];     // one file for the whole surah: span() says where the ayah is
     const s = t.a === 0 ? 1 : t.s, a = t.a === 0 ? 1 : t.a;   // the basmala is ayah 1:1 by the same reciter
-    const file = String(s).padStart(3, '0') + String(a).padStart(3, '0') + '.mp3';
+    const file = pad3(s) + pad3(a) + '.mp3';
     const ea = (f) => `https://everyayah.com/data/${f}/${file}`;
     const out = [];
     if (lite && r.lite) out.push(ea(r.lite), ea(r.folder));
@@ -321,7 +344,7 @@
     }
   }
 
-  const api = { Engine, sources, itemLabel, mixSummary, cleanMix, cleanItem, scopeName, scopeRanges, scopeSurahs, juzRange, juzOf, globalNo, fromGlobal, COUNT, TOTAL, REC, ORDER_NAME };
+  const api = { Engine, sources, span, itemLabel, mixSummary, cleanMix, cleanItem, scopeName, scopeRanges, scopeSurahs, juzRange, juzOf, globalNo, fromGlobal, COUNT, TOTAL, REC, ORDER_NAME };
   if (typeof module !== 'undefined') module.exports = api;
   else root.TL = api;
 })(typeof window !== 'undefined' ? window : this);

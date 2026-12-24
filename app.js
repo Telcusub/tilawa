@@ -7,7 +7,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const pad3 = (n) => String(n).padStart(3, '0');
 const arNum = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const { Engine, sources, itemLabel, mixSummary, cleanMix, cleanItem, scopeName, juzOf, COUNT, REC, ORDER_NAME } = TL;
+const { Engine, sources, span, itemLabel, mixSummary, cleanMix, cleanItem, scopeName, juzOf, COUNT, REC, ORDER_NAME } = TL;
 const SAJ = new Set(SAJDA.map(([s, a]) => s + ':' + a));
 const sName = (s) => SURAH[s - 1][0];
 
@@ -138,12 +138,58 @@ async function pool(list, n, fn) {
   await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) { const k = i++; out[k] = await fn(list[k]); } }));
   return out;
 }
+/* Reciters who come as one MP3 per surah (whole.js). The ayahs of an item that follow one another in the same surah
+   are one unbroken piece of his recording: wholeRun() finds how far it goes. Downloading ahead takes just that piece
+   of the file, by byte range; where that isn't possible the surah streams from its address between two times (a
+   "window" chunk: ch.win, with its marks counted from the start of the file). */
+const isWhole = (t) => !!t && !t.d && !!(REC[t.rec] && REC[t.rec].whole);
+function wholeRun(start, maxBytes) {
+  const t = S.hist[start];
+  let end = start;
+  for (let i = start + 1; ; i++) {
+    if (!materialize(i)) break;
+    const n = S.hist[i];
+    if (n.first || n.d || n.rec !== t.rec || n.s !== t.s || n.a !== S.hist[i - 1].a + 1) break;
+    if (maxBytes) { const x = span(t.rec, t.s, t.a, n.a); if (x.until - x.from > maxBytes) break; }
+    end = i;
+  }
+  return { end, sp: span(t.rec, t.s, t.a, S.hist[end].a) };
+}
+async function sliceOf(sp) {             // the bytes from..until of a surah file, as clean MP3 frames
+  const key = sp.url + '#' + sp.from + '-' + sp.until, hit = BYTES.get(key), host = hostOf(sp.url);
+  if (hit) { BYTES.delete(key); BYTES.set(key, hit); return hit; }
+  if (hostOk[host] === false) return null;
+  let r;
+  try { r = await fetch(sp.url, { mode: 'cors', credentials: 'omit', headers: { Range: `bytes=${sp.from}-${sp.until}` } }); }
+  catch (e) { if (navigator.onLine !== false) hostOk[host] = false; return null; }   // not allowed here (iPhones before iOS 16): stream instead
+  const size = +(/\/(\d+)$/.exec(r.headers.get('content-range') || '') || [])[1];
+  if (r.status !== 206 || (size && size !== sp.size)) {      // no pieces, or the file was replaced and the byte positions no longer hold
+    hostOk[host] = false; try { r.body.cancel(); } catch (e) {}
+    return null;
+  }
+  let p = null;
+  try { const b = new Uint8Array(await r.arrayBuffer()); p = MP3.parse(b); if (p) p.off = p.data.byteOffset - b.byteOffset; } catch (e) {}
+  if (!p) return null;
+  hostOk[host] = true;
+  p.data = p.data.slice();
+  BYTES.set(key, p); bytesSize += p.data.length;
+  for (const [k, v] of BYTES) { if (bytesSize <= 40e6) break; BYTES.delete(k); bytesSize -= v.data.length; }
+  return p;
+}
+async function wholeChunk(start) {
+  const { end, sp } = wholeRun(start, set.lite ? 3e6 : 8e6), p = await sliceOf(sp);
+  if (!p) return null;
+  const zero = (sp.from + p.off - sp.head) / sp.bpm / 1000;    // where in the surah this piece begins
+  return { start, end, marks: sp.marks.map((m, i) => (i ? Math.max(0, m - zero) : 0)), dur: p.dur, blob: true, url: URL.createObjectURL(new Blob([p.data], { type: 'audio/mpeg' })) };
+}
 async function buildChunk(start) {
+  if (!materialize(start)) return null;
+  if (isWhole(S.hist[start])) return wholeChunk(start);
   const list = [], max = set.lite ? 12 : 30;
   for (let i = start; i < start + max; i++) {
     if (!materialize(i)) break;
     const t = S.hist[i];
-    if (i > start && t.first) break;     // one item per chunk, so a live order change never cuts through a chunk
+    if (i > start && (t.first || isWhole(t))) break;     // one item per chunk, so a live order change never cuts through a chunk
     list.push(t);
     if (t.last) break;
   }
@@ -158,6 +204,10 @@ async function buildChunk(start) {
   return { start, end: start + use.length - 1, marks, dur: at, blob: true, url: URL.createObjectURL(new Blob(use.map((p) => p.data), { type: 'audio/mpeg' })) };
 }
 function directChunk(i) {
+  if (isWhole(S.hist[i])) {
+    const { end, sp } = wholeRun(i, 0);
+    return { start: i, end, marks: sp.marks, to: sp.to, dur: 0, blob: false, win: true, tries: 0, urls: [sp.url], src: 0, url: sp.url };
+  }
   const urls = sources(S.hist[i], set.lite);
   return { start: i, end: i, marks: [0], dur: 0, blob: false, urls, src: 0, url: urls[0] };
 }
@@ -179,7 +229,7 @@ function prepareNext() {
 }
 let pre = null;
 function warm(i) {                       // can't download ahead: at least let the browser cache it (not on iPhone, which ignores it)
-  if (IOS || !S.hist[i]) return;
+  if (IOS || !S.hist[i] || isWhole(S.hist[i])) return;
   pre = pre || Object.assign(new Audio(), { preload: 'auto', muted: true });
   const u = sources(S.hist[i], set.lite)[0];
   if (pre.getAttribute('src') !== u) { pre.src = u; try { pre.load(); } catch (e) {} }
@@ -188,11 +238,12 @@ function warm(i) {                       // can't download ahead: at least let t
 /* playing */
 const markAt = (ch, t) => { let k = 0; while (k + 1 < ch.marks.length && ch.marks[k + 1] <= t + 0.05) k++; return k; };
 function seekTo(t) { S.selfSeekAt = performance.now(); S.lastT = t; try { au.currentTime = t; } catch (e) {} }
-function playChunk(ch, at = 0) {
+const many = (ch) => !!ch && (ch.blob || !!ch.win);    // several ayahs in one source: Next and Prev only move the play position
+function playChunk(ch, at = ch.win ? ch.marks[0] : 0) {
   const old = S.ch;
-  if (TEST) LOG.push(ch.blob ? `src:blob:${ch.end - ch.start + 1}` : 'src:direct');
+  if (TEST) LOG.push(ch.blob ? `src:blob:${ch.end - ch.start + 1}` : ch.win ? `src:win:${ch.end - ch.start + 1}` : 'src:direct');
   S.ch = ch; S.lastT = at; S.swapping = true; S.err = false; S.seekTo = at;
-  clearTimeout(wd);
+  clearTimeout(wd); clearTimeout(winT);
   au.loop = true;
   au.src = ch.url;
   au.volume = set.vol;
@@ -222,7 +273,7 @@ function setTrack(i) {
 }
 function syncTrack() {                   // which ayah of the chunk is playing now
   const ch = S.ch;
-  if (!ch || !ch.blob || S.swapping) return;
+  if (!many(ch) || S.swapping) return;
   const i = ch.start + markAt(ch, au.currentTime);
   if (i === S.hi) return;
   if (i === S.hi + 1 && S.sleep === 's' && endOfSurah(S.cur)) {
@@ -243,11 +294,21 @@ function onWrap() {                      // the file looped back to its start: p
   if (S.next && S.next.start === n && S.next.chunk) { const c = S.next.chunk; S.next = null; playChunk(c); return; }
   playChunk(directChunk(n));             // not downloaded yet: stream it, so the sound never stops
 }
+let winT = 0;
+function winCheck(t) {                   // a window onto a surah file ends in the pause before the next ayah: go on from there
+  const ch = S.ch;
+  if (!ch || !ch.win || ch.to === Infinity || S.swapping || !S.want) return false;
+  clearTimeout(winT);
+  const left = ch.to - t;
+  if (left <= 0.03) { onWrap(); return true; }
+  if (left < 0.7) winT = setTimeout(() => { if (S.ch === ch && S.want && !S.swapping && au.currentTime >= ch.to - 0.1) onWrap(); }, left * 1000);
+  return false;
+}
 function jumpTo(i) {                     // a move the listener asked for (Next, Prev, Skip, tap)
   if (!materialize(i)) { finish(); return; }
   S.resumeIdx = null;
   const ch = S.ch;
-  if (ch && ch.blob && i >= ch.start && i <= ch.end && au.getAttribute('src') === ch.url && !S.err) {
+  if (many(ch) && i >= ch.start && i <= ch.end && au.getAttribute('src') === ch.url && !S.err) {
     seekTo(ch.marks[i - ch.start]); setTrack(i);
     if (S.want && au.paused) playAu();
     return;
@@ -262,6 +323,13 @@ function onErr() {
   clearTimeout(wd);
   if (!ch || !au.getAttribute('src')) return;
   if (ch.blob) { playChunk(directChunk(S.hi)); return; }
+  if (ch.win && ch.tries < 2) {          // the line dropped in the middle of a surah: pick up where it stopped
+    const at = Math.max(S.lastT, ch.marks[0]);
+    ch.tries++; ch.errAt = at; S.swapping = true; S.seekTo = at; au.src = ch.url; seekTo(at);
+    if (S.want) playAu();
+    setStatus('Reconnecting'); wd = setTimeout(stuck, 15000);
+    return;
+  }
   if (ch.src < ch.urls.length - 1) {
     ch.src++; ch.url = ch.urls[ch.src];
     S.swapping = true; au.src = ch.url;
@@ -270,12 +338,12 @@ function onErr() {
     return;
   }
   S.fails++;
-  if (S.fails >= 4) {
+  if (S.fails >= 4 || (ch.win && navigator.onLine === false)) {
     S.want = false; S.err = true; S.swapping = false; au.pause(); setStatus('No connection'); ui();
     toast("Can't reach the recitation server. Check your connection, then press play.");
     return;
   }
-  toast(`${trackName(S.cur)} didn't load: skipped`);
+  toast(`${ch.win ? sName(S.cur.s) : trackName(S.cur)} didn't load: skipped`);
   if (!materialize(ch.end + 1)) { finish(); return; }
   playChunk(directChunk(ch.end + 1));
 }
@@ -307,7 +375,7 @@ function resumeLast() {
 function nextAyah() { if (!S.eng) { toggle(); return; } S.want = true; jumpTo(S.hi + 1); ui(); }
 function back() {
   if (!S.cur) return;
-  const ch = S.ch, from = ch && ch.blob ? ch.marks[S.hi - ch.start] : 0;
+  const ch = S.ch, from = many(ch) ? ch.marks[S.hi - ch.start] : 0;
   if (au.currentTime - from > 3 || S.hi <= 0) { seekTo(from); if (!S.want) toggle(); return; }
   S.want = true; jumpTo(S.hi - 1); ui();
 }
@@ -345,6 +413,8 @@ au.addEventListener('timeupdate', () => {
   const t = au.currentTime;
   if (S.ch && !S.swapping && S.lastT > 0.3 && t + 0.5 < S.lastT && performance.now() - S.selfSeekAt > 600) { onWrap(); return; }
   S.lastT = t;
+  if (winCheck(t)) return;
+  if (S.ch && S.ch.tries && !S.swapping && t > S.ch.errAt + 10) S.ch.tries = 0;   // playing well again
   syncTrack(); sleepCheck();
 });
 au.addEventListener('ended', onWrap);    // only if a browser ignores loop

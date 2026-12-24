@@ -1,6 +1,6 @@
 # Tilawa · Quran mix player
 
-Random ayahs, random passages, random surahs and your own Quran mixes, from 45 reciters, in your browser.
+Random ayahs, random passages, random surahs and your own Quran mixes, from 46 reciters, in your browser.
 World Radio's sister app: the same 1980s Japanese receiver look, tuned to recitation.
 
 Open the app: https://telcusub.github.io/tilawa/
@@ -14,7 +14,7 @@ Most Quran players start a surah and play it to the end. Tilawa lets you choose 
 - **Revise what you have memorized.** Play a random ayah from a juz you know, pause, recite the next ayahs yourself, then press Next. Or loop a short range of ayahs until it stays with you.
 - **Hear more of the Quran.** Random passage and random surah bring up parts you don't usually hear. Random surah plays every surah in its range once before it repeats any.
 - **Understand while you listen.** The ayah being recited is on screen in Uthmani script, with the Somali or English translation. The Read view follows along, and you can tap any ayah to play from there.
-- **Hear different reciters.** Choose from 45 reciters, one for each mix or each surah, or a different one each time.
+- **Hear different reciters.** Choose from 46 reciters, one for each mix or each surah, or a different one each time.
 - **Simple and private.** Free, with no ads, no account and no cookies; only an anonymous count of where it's used (you can switch it off). It opens in any phone's browser and can sit on the home screen like an app. The text works offline.
 
 ## What it does
@@ -25,7 +25,7 @@ Most Quran players start a surah and play it to the end. Tilawa lets you choose 
 - **Order**: in order, vice versa (last first), both ways (in order, then vice versa), or shuffle (a new random order each round, never the same item twice in a row). Change it while playing with the ORDER key.
 - **Random**: one ayah, a passage of 3 to 20 ayahs, or a whole surah, from the whole Quran, Juz Amma, Juz 28–30, Makki or Madani surahs, any juz or within one surah. Random surah plays every surah in its range once before any repeats.
 - **8 presets**: your first 8 mixes. On a phone they sit in one row you can swipe, and the whole player fits one screen (a long ayah scrolls inside its window). Starters: As-Saffat ⇄ Qaf, Random ayah, Random passage, Random surah, Juz Amma shuffle, Ayat al-Kursi + end of Al-Baqarah, Al-Mulk · As-Sajdah, Ya-Sin · Ar-Rahman · Al-Waqi'ah. Also in Mixes: Al-Kahf, the last three surahs, Ruqyah (short), Ruqyah (ilaj) and Al-Baqarah for the home.
-- **45 reciters**: Alafasy, Abdul Basit, Husary, Minshawi, Sudais, Shuraim, Maher, Ghamdi, Shatri, Ajamy, Dossari, Qatami and more. Set one for everything, one per mix, one per item, or "a different reciter each time". **Change reciter while playing** with the **QARI** key on the player: turn the wheel (flick it and it glides on, then lands with a soft spring; it clicks as each name passes, and the click can be switched off) or tap a name, and the Qari that lands in the lit band takes over. The ayah playing now starts again in the new voice and everything after it follows.
+- **46 reciters**: Alafasy, Abdul Basit, Husary, Minshawi, Sudais, Shuraim, Maher, Ghamdi, Shatri, Ajamy, Dossari, Qatami, Muhammad Ayyub, Abdulrashid Ali Sufi and more. Set one for everything, one per mix, one per item, or "a different reciter each time". **Change reciter while playing** with the **QARI** key on the player: turn the wheel (flick it and it glides on, then lands with a soft spring; it clicks as each name passes, and the click can be switched off) or tap a name, and the Qari that lands in the lit band takes over. The ayah playing now starts again in the new voice and everything after it follows.
 - **Mushaf window**: the ayah being recited in Uthmani script, with the Somali or English translation (or both, or Arabic only). **Read** view: the whole surah, follows the recitation, tap any ayah to play from there.
 - Basmala before each surah (not Al-Fatiha or At-Tawbah), sleep timer (15 to 90 minutes, or end of surah), lock-screen and headset controls, carry on where you stopped, backup code for your mixes.
 - Installable on the home screen; the app and every surah text you have opened work offline. Audio needs a connection.
@@ -114,6 +114,7 @@ Pick any surahs, ayahs or juz and play them in the order you want. Example: **As
 
 - **No gaps.** While one ayah plays, the next ones (up to 30) are downloaded and joined into one continuous recording, so the move from one ayah to the next adds nothing to the reciter's own pause. Next and Prev inside that stretch are instant. The first ayah after you press play streams straight away while the rest downloads.
 - **Keeps playing with the screen locked.** iPhone closes a web page's audio when a sound file plays to its natural end, and nothing can restart it while the phone is locked. Tilawa never lets that happen: its one audio player is always set to loop, and the moment a recording comes round to its start, the next one goes in. It also tells iPhone that this is playback audio (not background sound), so it isn't silenced when the screen locks, and it puts previous / next on the lock screen.
+- **Reciters who come as one file per surah.** Sheikh Abdulrashid Ali Sufi isn't on EveryAyah; MP3Quran.net has his complete Hafs recitation as one MP3 per surah. `whole.js` holds the start time of all 6,236 ayahs in those files, so Tilawa plays any ayah, passage or surah from the right place and downloads only that piece. A whole surah plays exactly as he recorded it, with nothing cut between the ayahs.
 - **If a server blocks downloading ahead**, Tilawa learns that on the first try and streams each ayah from that server instead. It still switches at the loop point, so it keeps going with the screen locked, but each new ayah then has a short wait for the network.
 
 ## Put it online (GitHub Pages)
@@ -125,6 +126,8 @@ Upload every file in this folder to a GitHub repository (or a folder of one), th
 | What | From | Licence / terms |
 |---|---|---|
 | Recitations (one MP3 per ayah) | [EveryAyah.com](https://everyayah.com), streamed directly | Free to use; © the reciters. Not copied here. |
+| Recitation of Abdulrashid Ali Sufi (one MP3 per surah, Hafs) | [MP3Quran.net](https://mp3quran.net), streamed directly | Free to use; © the reciter. Not copied here. |
+| His ayah start times (`whole.js`) | [Quran Ayah Timestamps](https://github.com/wsyedr/quran-ayah-timestamps) by Quranically / Sandala Labs, from the MP3Quran.net timing API | CC BY 4.0; changed: every start was checked against the sound and the wrong ones corrected |
 | Backup audio | [Al Quran Cloud CDN](https://alquran.cloud/cdn) (cdn.islamic.network) | Open CDN |
 | Arabic text | Khaled Hosny's [quran-data](https://github.com/khaledhosny/quran-data) (Tanzil base), via [quran-api](https://github.com/fawazahmed0/quran-api) | Verbatim; see the source |
 | Somali translation | Mahmud Muhammad Abduh, via [Tanzil](https://tanzil.net) and quran-api | Tanzil translation terms |
@@ -142,8 +145,8 @@ No accounts, no cookies, no ads. Mixes and settings stay in your own browser. A 
 
 ## Tests
 
-- `node --test tests/engine.test.js tests/mp3.test.js`: the mix engine (orders, loop, basmala, juz, random ranges, shuffle bag, reciters, duas, resume, live order changes, audio sources, every text file) and the MP3 joiner.
-- `python3 tests/e2e.py http://127.0.0.1:8765 shots/`: the whole app in headless Chromium with simulated recitation servers, in every case: servers that allow downloading ahead, only the CDN allowing it, none allowing it, and missing files; plus the Qari wheel by mouse, keyboard and touch, the Player fitting one screen on iPhone sizes (SE to Pro Max, Safari and home screen), and the anonymous counts (what is sent, what never is, and the off switch). Serve the folder first, e.g. `python3 -m http.server 8765`.
+- `node --test tests/engine.test.js tests/mp3.test.js`: the mix engine (orders, loop, basmala, juz, random ranges, shuffle bag, reciters, duas, resume, live order changes, audio sources, ayah positions in full-surah files, every text file) and the MP3 joiner.
+- `python3 tests/e2e.py http://127.0.0.1:8765 shots/`: the whole app in headless Chromium with simulated recitation servers, in every case: servers that allow downloading ahead, only the CDN allowing it, none allowing it, and missing files; plus the Qari wheel by mouse, keyboard and touch, the Player fitting one screen on iPhone sizes (SE to Pro Max, Safari and home screen), a reciter who comes as one file per surah, and the anonymous counts (what is sent, what never is, and the off switch). Serve the folder first, e.g. `python3 -m http.server 8765`.
 
 ## Known limits
 
