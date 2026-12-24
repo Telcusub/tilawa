@@ -24,6 +24,7 @@ set.light = set.light === 'amber' ? 'amber' : 'green'; set.lite = !!set.lite; se
 if (!['so', 'en', 'both'].includes(set.tl)) set.tl = 'so';     // the meaning's language when it is shown
 if (set.lang !== 'off') set.tl = set.lang;
 set.mean = !!set.mean; set.rmode = set.rmode === 'list' ? 'list' : 'page'; set.cont = set.cont === 'surah' ? 'surah' : 'on'; set.page = clamp(set.page | 0, 1, 604);
+if (!['auto', 'on'].includes(set.bars)) set.bars = matchMedia('(pointer: coarse)').matches ? 'auto' : 'on';   // the menus while reading: by touch they hide, with a mouse they stay
 const saveSet = () => LS.set('set', set);
 
 const STARTER = [
@@ -803,7 +804,7 @@ $$('.sheet').forEach((s) => {
 document.addEventListener('keydown', (e) => {
   const open = $$('.sheet').find((s) => !s.hidden);
   if (e.key === 'Escape' && open) { closeSheet(open); return; }
-  if (e.key === 'Escape' && document.body.classList.contains('mfull')) { fullPage(false); return; }
+  if (autoBars() && (e.key === 'Tab' || e.key === 'Escape')) bars(e.key === 'Tab' || barsHidden());
   if (open || /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) return;
   if (curView === 'vRead' && set.rmode === 'page' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); turn(e.key === 'ArrowLeft' ? 1 : -1); return; }
   if (e.key === ' ') { e.preventDefault(); toggle(); }
@@ -1171,8 +1172,9 @@ function show(v) {
   if (v === 'vSurah') renderSurahs();
   if (v === 'vMix') renderMixes();
   document.body.classList.toggle('reading', v === 'vRead');
-  if (v === 'vRead') enterRead(); else fullPage(false);
   dock();
+  bars(true, 2600);                      // first, so the page is laid out in its final place
+  if (v === 'vRead') enterRead();
   try { history.replaceState(null, '', v === 'vPlay' ? location.pathname + location.search : '#' + { vSurah: 'surahs', vMix: 'mixes', vRead: 'read' }[v]); } catch (e) {}
 }
 $$('.nav').forEach((b) => b.addEventListener('click', () => show(b.dataset.v)));
@@ -1379,7 +1381,43 @@ function fitPages() {
   const st = MF.style, key = [aw, b, tb, pd].join();
   st.setProperty('--aw', aw + 'px'); st.setProperty('--ah', Math.round(aw * k) + 'px'); st.setProperty('--b', b + 'px'); st.setProperty('--tb', tb + 'px'); st.setProperty('--pd', pd + 'px');
   const changed = R.fit !== key; R.fit = key;
+  /* the menus slide over the page, so the page never moves. Where there is room it sits midway between them, and nothing is covered */
+  const slack = H - Math.round(aw * k) - 2 * (tb + pd), mid = autoBars() ? (footHeight() - $('#rBar').offsetHeight) / 2 : 0;
+  st.setProperty('--lift', Math.round(clamp(mid, 0, Math.max(0, slack / 2 - 4))) + 'px');
   return changed;
+}
+
+/* ---------- the menus while reading ----------
+   They slide away by themselves and leave the page alone on the screen. A touch brings them back, another touch (or turning
+   the page, or a few seconds) sends them away. So that a touch never starts the recitation by surprise, playing from an ayah
+   is then: press and hold it, “Play from here”. With “Always show” (Aa) the menus stay, and one tap on an ayah plays from it. */
+const FOOT = $('#foot');
+let bt = 0, barsDown = false;
+const autoBars = () => set.bars === 'auto' && curView === 'vRead';
+const barsHidden = () => document.body.classList.contains('nobars');
+const footHeight = () => $('.navbar').offsetHeight + ($('#dock').offsetHeight || 60);   // with the mini player, even before anything plays: the page stays put when it comes
+const barsBusy = () => barsDown || $$('.sheet').some((s) => !s.hidden) || !!$('#rBar :focus-visible, #foot :focus-visible');
+function bars(on, ms = 4000, alone) {   // alone: they went by themselves
+  clearTimeout(bt);
+  const auto = autoBars(), hide = auto && !on, was = barsHidden();
+  document.body.classList.toggle('rauto', auto);
+  document.body.classList.toggle('nobars', hide);
+  if (hide && !was) {
+    const f = document.activeElement;
+    if (f && (f.closest('#rBar') || f.closest('#foot'))) f.blur();
+    if (alone && LS.get('barsTip', 0) < 3) { LS.set('barsTip', LS.get('barsTip', 0) + 1); toast('Touch the page for the menus'); }
+  }
+  if (auto && on) bt = setTimeout(() => (barsBusy() ? bars(true, ms) : bars(false, 0, true)), ms);
+}
+for (const el of [$('#rBar'), FOOT]) {
+  el.addEventListener('pointerdown', () => { barsDown = true; if (autoBars()) bars(true); });
+  el.addEventListener('focusin', () => { if (autoBars() && !barsHidden()) bars(true); });
+}
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { barsDown = false; });
+new ResizeObserver(() => { document.documentElement.style.setProperty('--foot', FOOT.offsetHeight + 'px'); }).observe(FOOT);
+function touched() {                     // the page was tapped while the menus hide by themselves
+  if (R.hold) { R.hold = null; marks(R.p); renderMean(); return; }        // first put away the meaning of an ayah that was held
+  bars(barsHidden());
 }
 const pct = (v) => +(v * 100).toFixed(3) + '%';
 function pageHtml(p, pg) {
@@ -1444,7 +1482,7 @@ function onPage(p) {
   if (!here.includes(R.sel)) R.sel = s;
   $('#rSel').value = R.sel; R.s = R.sel;
   if (set.page !== p) { set.page = p; saveSet(); }
-  $('#rNext').disabled = $('#mfNext').disabled = p === Mushaf.PAGES; $('#rPrev').disabled = $('#mfPrev').disabled = p === 1;
+  $('#rNext').disabled = p === Mushaf.PAGES; $('#rPrev').disabled = p === 1;
   backBtn(); renderMean();
 }
 let sf = 0;
@@ -1459,6 +1497,7 @@ MF.addEventListener('scroll', () => {
     R.hold = null;
     const t = playing(); R.away = !!t && Mushaf.pageOf(t.s, t.a) !== p;      // you turned the page yourself: the recitation won't pull you back
     onPage(p);
+    if (autoBars() && !barsHidden() && !barsBusy()) bars(false);
   });
 }, { passive: true });
 MF.addEventListener('scrollend', () => { R.goal = 0; });
@@ -1512,6 +1551,11 @@ async function renderMean() {
   $('#rMeanTx').textContent = lab;
   b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', `${lab}: ${on ? 'hide' : 'show'} the meaning`);
   if (!show) return;
+  $('#mMeanPlay').hidden = !R.hold; if (R.hold) $('#mMeanPlay').setAttribute('aria-label', `Play from here: ${sName(R.hold.s)} ${R.hold.s}:${R.hold.a}`);
+  /* the meaning of one held ayah lies over the page, which stays as it is: at the bottom, or at the top if the ayah is down there */
+  const box0 = $('#mMean'), peek = autoBars() && !!R.hold && !set.mean, held = peek && slot(R.p).querySelector('.ay.hold, .ay.on');
+  box0.classList.toggle('peek', peek);
+  box0.classList.toggle('up', !!held && Math.max(...$$('i', held).map((x) => x.getBoundingClientRect().bottom)) > MF.getBoundingClientRect().bottom - Math.min(230, MF.clientHeight * 0.4));
   const o = meanAyah(), d = await text(o.s), q = meanAyah();
   if (q.s !== o.s || q.a !== o.a) return;
   const box = $('#mMeanTx');
@@ -1524,16 +1568,20 @@ function toggleMean(on) {
   if (set.rmode === 'page') renderMean(); else renderRead();
 }
 $('#rMean').addEventListener('click', () => toggleMean($('#rMean').getAttribute('aria-pressed') !== 'true'));
-$('#mMeanX').addEventListener('click', () => { toggleMean(false); $('#rMean').focus({ preventScroll: true }); });
+$('#mMeanX').addEventListener('click', () => {
+  if (R.hold && !set.mean) { R.hold = null; marks(R.p); renderMean(); } else toggleMean(false);
+  if (!barsHidden()) $('#rMean').focus({ preventScroll: true });
+});
+$('#mMeanPlay').addEventListener('click', () => { if (R.hold) { const { s, a } = R.hold; tapAyah(s, a); marks(R.p); renderMean(); } });
 
-/* tap an ayah to play from it; press and hold for its meaning only */
+/* press and hold an ayah for its meaning and “Play from here”. With the menus always shown, a tap plays from it */
 let hold = 0, held = false, hx = 0, hy = 0;
 MF.addEventListener('pointerdown', (e) => {
   const el = e.target.closest('.ay'); held = false; clearTimeout(hold);
   if (!el || e.button) return;
   hx = e.clientX; hy = e.clientY;
   hold = setTimeout(() => {
-    held = true; R.hold = { s: +el.dataset.s, a: +el.dataset.a }; marks(R.p); renderMean();
+    held = true; R.hold = { s: +el.dataset.s, a: +el.dataset.a }; marks(R.p); renderMean(); $('#toast').classList.remove('show');
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) {}
   }, 480);
 });
@@ -1544,8 +1592,8 @@ MF.addEventListener('contextmenu', (e) => { if (e.target.closest('.ay')) e.preve
 MF.addEventListener('click', (e) => {
   if (held) { held = false; return; }
   if (e.target.closest('[data-again]')) { around(R.p); return; }
-  const el = e.target.closest('.ay'); if (el) { tapAyah(+el.dataset.s, +el.dataset.a); return; }
-  if (e.target.closest('.mpg')) fullPage(!document.body.classList.contains('mfull'));     // the border and the paper round the text
+  if (autoBars()) { touched(); return; }
+  const el = e.target.closest('.ay'); if (el) tapAyah(+el.dataset.s, +el.dataset.a);
 });
 MF.addEventListener('keydown', (e) => {
   const el = e.target.closest('.ay');
@@ -1559,11 +1607,18 @@ async function renderList() {
   if (R.s !== s) return;
   if (!d) { $('#rBody').innerHTML = '<p class="mload" style="color:#565b6a">Couldn’t load this surah’s text. Check your connection.</p>'; return; }
   const bas = s !== 1 && s !== 9 ? `<p class="basm" lang="ar">${esc(BASMALA)}</p>` : '';
-  $('#rBody').innerHTML = bas + '<ol class="ayl">' + d.ar.map((ar, i) => `<li class="ay" data-a="${i + 1}" tabindex="0" aria-label="Ayah ${i + 1}: play from here"><div class="aymeta"><b>${s}:${i + 1}</b><span>${SAJ.has(s + ':' + (i + 1)) ? '۩ Sajdah' : ''}</span></div><p class="ar" lang="ar">${esc(ar)}\u00a0<span class="n">۝${arNum(i + 1)}</span></p>${trHtml(d, i)}</li>`).join('') + '</ol>';
+  $('#rBody').innerHTML = bas + '<ol class="ayl">' + d.ar.map((ar, i) => `<li class="ay" data-a="${i + 1}" tabindex="0" aria-label="Ayah ${i + 1}: play from here"><div class="aymeta"><b>${s}:${i + 1}</b><span>${SAJ.has(s + ':' + (i + 1)) ? '۩ Sajdah' : ''}</span><button class="ib" data-from aria-label="Play from ${s}:${i + 1}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></button></div><p class="ar" lang="ar">${esc(ar)}\u00a0<span class="n">۝${arNum(i + 1)}</span></p>${trHtml(d, i)}</li>`).join('') + '</ol>';
   markRead(false);
 }
-$('#rBody').addEventListener('click', (e) => { const el = e.target.closest('.ay'); if (el) tapAyah(R.s, +el.dataset.a); });
-$('#rBody').addEventListener('keydown', (e) => { const el = e.target.closest('.ay'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tapAyah(R.s, +el.dataset.a); } });
+$('#rList').addEventListener('click', (e) => {
+  const el = e.target.closest('.ay');
+  if (el && (!autoBars() || e.target.closest('[data-from]'))) tapAyah(R.s, +el.dataset.a); else if (autoBars()) touched();
+});
+let ly = 0;
+$('#rList').addEventListener('scroll', () => { const y = $('#rList').scrollTop, d = y - ly; ly = y; if (d > 6 && autoBars() && !barsHidden() && !barsBusy() && R.finger) bars(false); }, { passive: true });
+$('#rList').addEventListener('touchmove', () => { R.finger = true; }, { passive: true });
+$('#rList').addEventListener('touchstart', () => { R.finger = false; }, { passive: true });
+$('#rBody').addEventListener('keydown', (e) => { const el = e.target.closest('.ay'); if (el && !e.target.closest('button') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tapAyah(R.s, +el.dataset.a); } });
 
 $('#rSel').innerHTML = SURAH.map((x, i) => `<option value="${i + 1}">${i + 1}. ${esc(x[0])}</option>`).join('');
 function renderRead() {
@@ -1601,10 +1656,10 @@ function markRead(scroll) {              // called on every new ayah
     return;
   }
   if (!R.built) return;
-  if (scroll) R.hold = null;
+  if (scroll && set.mean) R.hold = null;   // an ayah held for its meaning stays until you put it away or the page turns
   if (t && scroll) {
     const p = Mushaf.pageOf(t.s, t.a);
-    if (p !== R.p) { if (set.follow && !R.away) goPage(p, p === R.p + 1); else R.away = true; }
+    if (p !== R.p) { if (set.follow && !R.away) { R.hold = null; goPage(p, p === R.p + 1); } else R.away = true; }
     else R.away = false;
   }
   for (const e of $$('.mp[data-on="1"]', MF)) marks(+e.dataset.p);
@@ -1612,6 +1667,7 @@ function markRead(scroll) {              // called on every new ayah
 }
 $('#rSel').addEventListener('change', (e) => {
   const s = +e.target.value;
+  if (autoBars()) { e.target.blur(); bars(true); }
   if (set.rmode === 'list') { R.s = R.sel = s; R.p = Mushaf.pageOf(s, 1); set.page = R.p; saveSet(); renderList(); $('#rList').scrollTop = 0; return; }
   R.sel = s; R.hold = null; const t = playing(), p = Mushaf.pageOf(s, 1); R.away = !!t && Mushaf.pageOf(t.s, t.a) !== p; goPage(p);
 });
@@ -1619,16 +1675,9 @@ function step(d) {                       // the arrows: pages in the mushaf, sur
   if (set.rmode === 'list') { R.s = R.sel = R.s + d > 114 ? 1 : R.s + d < 1 ? 114 : R.s + d; $('#rSel').value = R.s; renderList(); $('#rList').scrollTop = 0; return; }
   R.hold = null; const t = playing(), p = clamp((R.goal || R.p) + d, 1, Mushaf.PAGES); R.away = !!t && Mushaf.pageOf(t.s, t.a) !== p; turn(d);
 }
-$('#rNext').addEventListener('click', () => step(1)); $('#mfNext').addEventListener('click', () => step(1));
-$('#rPrev').addEventListener('click', () => step(-1)); $('#mfPrev').addEventListener('click', () => step(-1));
+$('#rNext').addEventListener('click', () => step(1));
+$('#rPrev').addEventListener('click', () => step(-1));
 $('#rPlay').addEventListener('click', () => { if (set.rmode === 'list') openPlaySurah(R.s); else openPlayPage(); });
-$('#mfPlay').addEventListener('click', () => { if (!S.cur) { const [s, a] = Mushaf.firstOf(R.p); playFrom(s, a); } else toggle(); });
-function fullPage(on) {
-  if (on === document.body.classList.contains('mfull')) return;
-  document.body.classList.toggle('mfull', on); $('#mFbar').hidden = !on;
-  if (on) { $('#mfOut').focus({ preventScroll: true }); toast('Tap the blue border for the bars'); }
-}
-$('#mfOut').addEventListener('click', () => { fullPage(false); $('#rOpt').focus({ preventScroll: true }); });
 
 /* reading options */
 const chips = (id, list, cur) => { $(id).innerHTML = list.map(([k, n]) => `<button class="chip" data-k="${k}" aria-pressed="${k === cur}">${n}</button>`).join(''); };
@@ -1637,8 +1686,10 @@ function renderRo() {
   const list = set.rmode === 'list';
   chips('#roMode', [['page', 'Printed page'], ['list', 'Larger text']], set.rmode);
   $('#roModeH').textContent = list ? 'One ayah under another, at the size you choose.' : 'The Madinah mushaf as printed: 604 pages, 15 lines, every page ending with a whole ayah.';
-  $('#roFullW').hidden = list; $('#roSize').hidden = !list; $('#fsNow').textContent = `Size ${set.fs}, also used on the player`;
+  $('#roSize').hidden = !list; $('#fsNow').textContent = `Size ${set.fs}, also used on the player`;
   chips('#roMean', [['off', 'Hidden'], ['so', 'Somali'], ['en', 'English'], ['both', 'Both']], (list ? set.lang !== 'off' : set.mean) ? set.tl : 'off');
+  chips('#roBars', [['auto', 'Hide by themselves'], ['on', 'Always show']], set.bars);
+  $('#roBarsH').textContent = set.bars === 'auto' ? `Touch the page and they come back. To play from an ayah, ${list ? 'tap the ▶ beside it' : 'press and hold it'}.` : 'Tap an ayah to play from it.' + (list ? '' : ' Press and hold it for its meaning.');
   chips('#roCont', [['on', 'Keep going'], ['surah', 'Stop at the end of the surah']], set.cont);
   $('#follow').checked = set.follow;
   $('#roPage').value = R.p; $('#roJuz').value = juzOf(...Mushaf.firstOf(R.p));
@@ -1651,7 +1702,7 @@ onChip('#roMean', (k) => {
   toggleMean(k !== 'off');
 });
 onChip('#roCont', (k) => { set.cont = k; });
-$('#roFull').addEventListener('click', () => { closeSheet($('#shRead')); fullPage(true); });
+onChip('#roBars', (k) => { set.bars = k; bars(true); if (set.rmode === 'page') { fitPages(); renderMean(); } });
 $('#follow').addEventListener('change', (e) => { set.follow = e.target.checked; saveSet(); if (set.follow) { R.away = false; markRead(true); } });
 const toPage = (p) => { if (!(p >= 1 && p <= 604)) { toast('Pages go from 1 to 604'); return; } closeSheet($('#shRead')); if (set.rmode === 'list') { set.rmode = 'page'; saveSet(); } const [s, a] = Mushaf.firstOf(p); R.sel = 0; openMushaf(s, a, true); };
 $('#roPage').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); toPage(+e.target.value); } });

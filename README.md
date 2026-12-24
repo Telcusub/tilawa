@@ -90,15 +90,15 @@ Example: listen from Ya-Sin to Az-Zumar ayah 31.
    - **Or stop where you choose**: set *Stop at surah* to 39. Az-Zumar and *Ayah* to 31, then tap **Play to here**. It tells you how many surahs, ayahs and pages that is.
 3. **SKIP** on the player jumps to the next surah. If you close the app, it carries on from the same place, with the same stopping point.
 
-In **Read**, the ▶ key offers the same from the page you are on, and **This page only**. Tapping an ayah plays on from it; in **Aa** you can make a tap stop at the end of the surah instead.
+In **Read**, the ▶ key offers the same from the page you are on, and **This page only**. Press and hold an ayah, then **Play from here**, to play on from it; in **Aa** you can make that stop at the end of the surah instead.
 
 ## Reading the mushaf
 
 - **Turn the page**: swipe, use the arrows, or on a computer the arrow keys (left is the next page, as in the book).
-- **Tap** an ayah to play from it. **Press and hold** an ayah to see its meaning without playing it.
+- **The menus slide away while you read**, so the page is alone on the screen. Touch the page and they come back; touch it again, turn the page or wait a few seconds, and they go. **Aa** → *Menus at the top and bottom* → **Always show** keeps them in place (that is how it starts on a computer).
+- **Press and hold** an ayah for its meaning and a **Play from here** button. A touch alone never starts the recitation. With the menus always on show, one tap on an ayah plays from it.
 - **SO** shows or hides the meaning under the page.
-- **Tap the blue border** for the page alone on the screen; tap it again to bring the bars back.
-- **Aa**: larger text (one ayah under another, at your own size), Somali, English or both, go to a page or juz, and whether the page turns with the recitation. If you look at another page while it plays, a button takes you back to the ayah.
+- **Aa**: larger text (one ayah under another, at your own size, with a ▶ beside each to play from it), Somali, English or both, go to a page or juz, and whether the page turns with the recitation. If you look at another page while it plays, a button takes you back to the ayah.
 
 ## How to make your own mix
 
