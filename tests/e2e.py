@@ -1195,6 +1195,55 @@ with sync_playwright() as p:
             check((w == 320 or r['h'][0] <= r['h'][1] + 1) and not r['cut'] and r['box'] >= 44, f"{w}×{h}, {len(ids)} favourites: fits, and the “+” reads in full ({r})")
             ctx.close()
 
+    print('22. Page colours, and the names in red and green')
+    ctx, pg = page(br, 390, 844)
+    var = lambda n, q=':root': pg.evaluate("([n, q]) => getComputedStyle(q === ':root' ? document.documentElement : document.querySelector(q)).getPropertyValue('--' + n).trim()", [n, q])
+    # pixels of the page near a colour
+    near = """([p, hex]) => { const c = document.querySelector(`.mp[data-p="${p}"] canvas`), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, w = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.abs(d[i] - w[0]) + Math.abs(d[i + 1] - w[1]) + Math.abs(d[i + 2] - w[2]) < 24) n++; return n; }"""
+    pg.evaluate("window.__tl.startMix({ id: 'adhoc', name: 'x', items: [{ k: 'r', s: 6, a: 84, b: 90 }] })"); wait_cur(pg, '6:84', 8); pg.evaluate('window.__tl.S.want = false; window.__tl.au.pause()')
+    wait(pg, "document.querySelector('#mushaf .ar')", 8)
+    np = pg.locator('#mushaf .np').all_inner_texts()
+    check(len(np) == 9 and pg.locator('#mushaf .na').count() == 0, f'the player: nine prophets in 6:84 ({len(np)})')
+    check(pg.locator('#mushaf .ar').inner_text().startswith(pg.evaluate("fetch('data/text/006.json').then(r => r.json()).then(d => d.ar[83])")), 'the letters of the ayah are untouched')
+    pg.locator('.nav[data-v=vRead]').click(); on_page(138)
+    red, green = pg.evaluate(near, [138, '#b3121d']), pg.evaluate(near, [138, '#0a6e35'])
+    check(red > 300 and green > 3000, f'the printed page: Allah in red, the prophets in green ({red}, {green} pixels)')
+    pg.locator('#rOpt').click(); pg.wait_for_timeout(150)
+    names = [x.strip() for x in pg.locator('#roPaper .chip').all_inner_texts()]
+    check(len(names) == 10 and names[0] == 'Blue' and names[-1] == 'By juz' and pg.locator('#roPaper [data-k=blue]').get_attribute('aria-pressed') == 'true', f'ten colours to choose from ({names})')
+    seen = {}
+    for k in ('green', 'wine', 'old', 'sea', 'rose', 'lilac', 'white', 'night'):
+        pg.locator(f'#roPaper [data-k={k}]').click(); pg.wait_for_timeout(120)
+        seen[k] = (var('ivory', '.mp[data-p="138"]'), var('ivory')); r, g = pg.evaluate(near, [138, var('allah')]), pg.evaluate(near, [138, var('prophet')])
+        check(seen[k][0] == seen[k][1] and r > 300 and g > 3000 and pg.evaluate(near, [138, var('mink')]) > 9000, f'{k}: paper, text and names all change ({seen[k][0]}, {r}, {g})')
+    check(len({v[0] for v in seen.values()}) == 8, 'eight different papers')
+    pg.screenshot(path=str(SHOTS / '34-papers.png'))
+    pg.locator('#roNames [data-k=off]').click(); pg.wait_for_timeout(120)
+    check(pg.evaluate(near, [138, var('allah')]) == 0 and pg.evaluate(near, [138, var('prophet')]) == 0, 'The names, Plain: one colour of text')
+    pg.locator('#roNames [data-k=on]').click(); pg.locator('#shRead .js-close').click()
+    pg.reload(); pg.wait_for_function('window.__tl'); pg.wait_for_timeout(300)
+    check(pg.evaluate('[window.__tl.set.paper, window.__tl.set.names]') == ['night', True] and var('ivory') == '#10151f', 'remembered on this phone')
+    pg.locator('.nav[data-v=vPlay]').click(); check(pg.evaluate("getComputedStyle(document.querySelector('#mushaf .ar') || document.querySelector('#mushaf')).color") == 'rgb(236, 228, 208)', 'the ayah window on the player takes the same colour')
+    pg.screenshot(path=str(SHOTS / '35-night-player.png'))
+    pg.locator('.nav[data-v=vRead]').click(); pg.locator('#rOpt').click(); pg.locator('#roPaper [data-k=juz]').click(); pg.locator('#shRead .js-close').click()
+    got = []
+    for n in (5, 22, 45, 65, 82, 102, 125, 145):
+        pg.evaluate(f'window.__tl.goPage({n})'); on_page(n); got.append(var('ivory', f'.mp[data-p="{n}"]')); assert_root = var('ivory')
+        if assert_root != got[-1]: check(False, f'page {n}: the rest of the app follows')
+    check(len(set(got[:7])) == 7 and got[7] == got[0], f'By juz: seven colours, then round again ({got})')
+    pg.evaluate("window.__tl.set.paper = 'nonsense'"); pg.evaluate('window.__tl.goPage(3)'); on_page(3); check(var('ivory') == '#fbf6e9', 'an unknown colour falls back to blue')
+    pg.locator('#rOpt').click(); pg.locator('#roPaper [data-k=blue]').click(); pg.locator('#roMode [data-k=list]').click(); pg.locator('#shRead .js-close').click(); pg.select_option('#rSel', '2'); pg.wait_for_timeout(700)
+    check(pg.locator('#rBody .na').count() == 283 and pg.locator('#rBody .basm .na').count() == 1, f"larger text: Allah 282 times in Al-Baqarah, and in its basmala ({pg.locator('#rBody .na').count()})")
+    check(pg.locator('#rBody [data-a="7"] .ar').inner_text().startswith(pg.evaluate("fetch('data/text/002.json').then(r => r.json()).then(d => d.ar[6])")), 'and there too no letter changes')
+    check(not pg.errors, 'no console errors' + (': ' + str(pg.errors[:2]) if pg.errors else ''))
+    ctx.close()
+    ctx, pg = page(br, 320, 568)
+    pg.locator('.nav[data-v=vRead]').click(); pg.locator('#rOpt').click(); pg.wait_for_timeout(200)
+    x = pg.evaluate("[...document.querySelectorAll('#roPaper .chip')].map(b => [b.scrollWidth <= b.clientWidth + 1, Math.round(b.getBoundingClientRect().height)])")
+    check(all(a and b >= 44 for a, b in x), f'the smallest phone: every colour name fits ({x[:3]})')
+    ctx.close()
+
     ctx, pg = page(br, 360, 740)
     pg.locator('#kRuq').click(); pg.wait_for_timeout(1200)
     w = pg.evaluate("(() => { const v = document.getElementById('vPlay'); return [v.scrollWidth, v.clientWidth]; })()")

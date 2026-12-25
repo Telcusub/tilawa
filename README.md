@@ -98,7 +98,18 @@ In **Read**, the ▶ key offers the same from the page you are on, and **This pa
 - **The menus slide away while you read**, so the page is alone on the screen. Touch the page and they come back; touch it again, turn the page or wait a few seconds, and they go. **Aa** → *Menus at the top and bottom* → **Always show** keeps them in place (that is how it starts on a computer).
 - **Press and hold** an ayah for its meaning and a **Play from here** button. A touch alone never starts the recitation. With the menus always on show, one tap on an ayah plays from it.
 - **SO** shows or hides the meaning under the page.
+- **Ten page colours** (**Aa** → *Page colour*): Blue, Green, Wine, Old paper, Turquoise, Rose, Lilac, White, Night, and **By juz**, where each juz has its own colour. Only the colour changes; the ayah window on the player takes it too.
+- **The names in colour**: Allah in red and the prophets in green, wherever the Quran names them. **Aa** → *The names* → **Plain** leaves the text in one colour. See [which names](#the-names-in-colour).
 - **Aa**: larger text (one ayah under another, at your own size, with a ▶ beside each to play from it), Somali, English or both, go to a page or juz, and whether the page turns with the recitation. If you look at another page while it plays, a button takes you back to the ayah.
+
+## The names in colour
+
+- **Red:** every «الله», alone or with a letter joined to it (بالله، لله، فالله، تالله), and «اللهم»: 2,704 places, the 2,699 of the well-known count and «اللهم» five times. Also in the basmala over each surah.
+- **Green:** the 25 prophets named in the Quran, each as often as the well-known counts, and their other names there: أحمد (61:6), المسيح, ذو النون (21:87), إل ياسين (37:130), and إسرائيل where Prophet Yaqub himself is meant (3:93 and 19:58).
+- **Not coloured**, because they are not a prophet's name there: «صالح» meaning righteous, «هودًا» meaning Jews, «يحيى» meaning lives, *Bani Isra'il* (a people), and the Harun of 19:28, another man named after the prophet ([Sahih Muslim 2135](https://sunnah.com/muslim:2135)). Luqman, Uzayr and Dhul-Qarnayn are left as they are, since scholars differ on whether they were prophets.
+- A letter that only stands before a name, like the و of «والله», keeps the colour of the text.
+
+`names.js` holds these rules, and `tests/names.test.js` checks every count and every printed page.
 
 ## How to make your own mix
 
@@ -173,7 +184,7 @@ Upload every file in this folder to a GitHub repository (or a folder of one), th
 | Dua audio and text | Hisn al-Muslim (Sa'id ibn Wahf al-Qahtani), hisnmuslim.com recordings via the open [Adhkar-json](https://github.com/Alsarmad/Adhkar-json) collection, in `dua/` | Shared freely for da'wah; credit kept here |
 | Fonts | Amiri Quran, Literata, Chakra Petch, Share Tech Mono, Audiowide (in `fonts/`) | SIL Open Font License |
 
-`tools/build_data.py` rebuilds `meta.js` and `data/text/*.json` from quran-api's files. `tools/build_mushaf.py` makes the page files from quran-svg; how they were checked is in [`data/mushaf/README.md`](data/mushaf/README.md). `tools/make_icons.py` draws the icons.
+`tools/build_data.py` rebuilds `meta.js` and `data/text/*.json` from quran-api's files. `tools/build_names.py` finds the names on the printed pages (`mushafnames.js`), using the word glyphs of [quran-qcf4](https://github.com/MohamadHajjRabee/quran-qcf4) to locate each word. `tools/build_mushaf.py` makes the page files from quran-svg; how they were checked is in [`data/mushaf/README.md`](data/mushaf/README.md). `tools/make_icons.py` draws the icons.
 
 ## Privacy and security
 

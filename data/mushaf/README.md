@@ -17,5 +17,7 @@ Checked when they were made:
 - the ayahs on every page and line against two independent sources (quran-text and the QCF4 page data): no differences;
 - the letters of all 6,236 ayahs against the text this app already used: the same, apart from how one hamza is encoded in 2:72;
 - the 199 printed ۞ signs against the 240 quarters: all match (the other 41 quarters open a surah).
+- the names coloured by the app (`mushafnames.js`): all 3,232 words found on their pages, each drawn from its own outlines and compared with the word's glyph; no outline is
+  used twice. With and without the colours, no page's letters differ by more than 1 pixel in 1.6 million.
 
 The text of the Quran must never be altered. If you find a mistake, please open an issue.

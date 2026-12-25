@@ -1,7 +1,7 @@
 /* Tilawa service worker: keeps the app's own files on the phone so it opens fast, and keeps each surah's text
    and each mushaf page once it has been opened, so reading works offline. Recitation audio always streams from the reciters' servers.
    The page itself is fetched fresh first (so new versions arrive at once) and falls back to the stored copy after 4 s or offline. */
-const CACHE = 'tl-shell-14';
+const CACHE = 'tl-shell-15';
 const TEXT = 'tl-text-1';
 const PAGES = 'tl-pages-1';
 const WAIT = 4000;

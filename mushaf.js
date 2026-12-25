@@ -5,9 +5,10 @@
    numbers varints, lengths in 1/20 of the page's 345 x 550 units:
      'T' 'M' 1 | marks: n, (x y) centre of each ayah medallion
      | ayahs: n, (surah ayah boxes (x y w h)*) | shapes: n, (steps, bits 0 line / 1 curve, zigzag steps)
-     | ink: n, (shape x y, zigzag steps from the one before) | medallion numbers: the same */
+     | ink: n, (shape x y, zigzag steps from the one before) | medallion numbers: the same
+   mushafnames.js says which of the ink outlines are the Name of Allah and the names of the prophets, so they can have a colour. */
 (function (root) {
-  const M = typeof module !== 'undefined' ? Object.assign({}, require('./meta.js'), require('./mushafplan.js')) : root;
+  const M = typeof module !== 'undefined' ? Object.assign({}, require('./meta.js'), require('./mushafplan.js'), require('./mushafnames.js')) : root;
   const PLAN = M.MUSHAF_PLAN, COUNT = M.SURAH.map((x) => x[4]), PAGES = 604;
   const steps = (s) => { let n = 0; return s.split(' ').map((x) => (n += parseInt(x, 36))); };
   const FIRST = steps(PLAN.p), QUARTER = steps(PLAN.q);
@@ -46,6 +47,15 @@
     const ink = layer(), nums = layer();
     return { marks, ayahs, shapes, ink, nums, end: i === b.length };
   }
+  /* the ink outlines of a page that are a name: [Allah, the prophets] */
+  const NAMES = (M.MUSHAF_NAMES || '').split('|');
+  function namesOn(p) {
+    return [0, 1].map((k) => {
+      const out = []; let i = 0;
+      for (const x of ((NAMES[p - 1] || '').split(',')[k] || '').split(' ')) if (x) { const [d, n] = x.split('.'); i += parseInt(d, 36); out.push(i); for (let j = n ? parseInt(n, 36) : 1; j > 1; j--) out.push(++i); }
+      return out;
+    });
+  }
   function path(pg, layer) {
     const p = new Path2D();
     for (const [k, x, y] of layer) {
@@ -66,14 +76,19 @@
   let medal = null;
   function paint(canvas, pg, p, opt) {
     const c = crop(p), k = canvas.width / c.w, g = canvas.getContext('2d');
-    pg.inkPath = pg.inkPath || path(pg, pg.ink); pg.numPath = pg.numPath || path(pg, pg.nums);
+    if (!pg.inkPath) {                   // the same outlines in three heaps: the text, the Name of Allah, the prophets
+      const names = namesOn(p), of = new Map(); names.forEach((l, k) => l.forEach((i) => of.set(i, k)));
+      pg.inkPath = path(pg, pg.ink.filter((_, i) => !of.has(i))); pg.namePath = names.map((l) => path(pg, l.map((i) => pg.ink[i]).filter(Boolean)));
+      pg.numPath = path(pg, pg.nums);
+    }
     medal = medal || new Path2D(MEDAL);
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
     const at = (s, x, y) => g.setTransform(k * s, 0, 0, k * s, k * (x - c.x), k * (y - c.y));
     at(0.05, 0, 0); g.fillStyle = opt.ink; g.fill(pg.inkPath, 'evenodd');
+    pg.namePath.forEach((n, k) => { g.fillStyle = (k ? opt.prophet : opt.allah) || opt.ink; g.fill(n, 'evenodd'); });
     g.fillStyle = opt.num; g.fill(pg.numPath, 'evenodd');
     g.fillStyle = opt.gold; for (const [x, y] of pg.marks) { at(p < 3 ? 0.0078 : 0.01, x, y); g.fill(medal, 'evenodd'); }
   }
-  const api = { PAGES, NAME, pageOf, firstOf, lastOf, no, ayah, quarterOf, quartersOn, headsOn, decode, paint, crop, LINE };
+  const api = { PAGES, NAME, pageOf, firstOf, lastOf, no, ayah, quarterOf, quartersOn, headsOn, namesOn, decode, paint, crop, LINE };
   if (typeof module !== 'undefined') module.exports = api; else root.Mushaf = api;
 })(typeof window !== 'undefined' ? window : this);

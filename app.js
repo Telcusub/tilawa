@@ -16,14 +16,38 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem('tl.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('tl.' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const set = Object.assign({ rec: 'alafasy', lang: 'so', light: 'green', vol: 1, lite: false, basm: true, fs: 28, follow: true, click: true, tl: 'so', mean: false, rmode: 'page', cont: 'on', page: 1 }, LS.get('set', {}));
+/* ---------- the colours of the mushaf page ----------
+   Only colour changes: the letters, the lines and the marks are the same drawing on every one of them.
+   paper, ink; allah, prophet: the names; main: the frame; acc: small writing on the paper; gold: edges; line, spark: the stars; hl: the ayah being recited; hold: one held */
+const PAPERS = {
+  blue: { n: 'Blue', paper: '#fbf6e9', ink: '#171a22', allah: '#b3121d', prophet: '#0a6e35', main: '#1c3f78', gold: '#b98f35', line: '#d6b25e', spark: '#7fa3d6', hl: '#d5e1f3', hold: '#f6e7bd' },
+  green: { n: 'Green', paper: '#fbf7e6', ink: '#152019', allah: '#b3121d', prophet: '#08642c', main: '#17533d', gold: '#b08d33', line: '#d9b962', spark: '#7fbf9d', hl: '#cde5d3', hold: '#f7e4b0' },
+  wine: { n: 'Wine', paper: '#fcf5ea', ink: '#241315', allah: '#ad0f1a', prophet: '#0a6630', main: '#6d1f33', gold: '#b98f35', line: '#deb863', spark: '#d98e9c', hl: '#f3d2d1', hold: '#f7e6b4' },
+  old: { n: 'Old paper', paper: '#efdfbb', ink: '#30200e', allah: '#970d14', prophet: '#0c5226', main: '#64401d', gold: '#94682a', line: '#dfbd7c', spark: '#c49a62', hl: '#dabd82', hold: '#cfdcbc', note: '#5f4006', rule: '#d6bf8d' },
+  sea: { n: 'Turquoise', paper: '#ecf7f3', ink: '#0f211f', allah: '#ad101b', prophet: '#08652f', main: '#0c5a5f', gold: '#a3863a', line: '#e0c476', spark: '#6cc7c2', hl: '#bbe2dc', hold: '#f7e6b4', rule: '#c9dfd8' },
+  rose: { n: 'Rose', paper: '#fdeef0', ink: '#2a141b', allah: '#ab0d1b', prophet: '#086530', main: '#97305a', gold: '#b98f35', line: '#f3d394', spark: '#f3a9bf', hl: '#f6c8d4', hold: '#f9e5b0', note: '#6d4d0a', rule: '#f0d3d8' },
+  lilac: { n: 'Lilac', paper: '#f3effb', ink: '#1c1630', allah: '#ad0f1c', prophet: '#086530', main: '#4b3684', gold: '#a08443', line: '#dcc382', spark: '#a894e0', hl: '#d8ccf3', hold: '#f7e6b4', note: '#6d4d0a', rule: '#ddd3ee' },
+  white: { n: 'White', paper: '#ffffff', ink: '#000000', allah: '#c00d1a', prophet: '#08702f', main: '#2b2f36', gold: '#8d8f94', line: '#c9ccd2', spark: '#7d828c', hl: '#dfe3ea', hold: '#fbe9b0', rule: '#dddddd', medal: '#6d6f74' },
+  night: { n: 'Night', dark: 1, paper: '#10151f', ink: '#ece4d0', allah: '#ff9c94', prophet: '#7fdc9f', main: '#182b4f', acc: '#e0c27a', gold: '#8f7434', line: '#a98a48', spark: '#4a6796', core: '#cdbf94', medal: '#b3904a', hl: '#2b4270', hold: '#54471f', soft: '#c3c1b8', note: '#dcb969', rule: '#2a3140' },
+};
+const BY_JUZ = ['blue', 'green', 'wine', 'old', 'sea', 'rose', 'lilac'];          // “By juz”: each juz has its own, in this order, round and round
+const paperOf = (p) => (set.paper === 'juz' ? BY_JUZ[(juzOf(...Mushaf.firstOf(p)) - 1) % BY_JUZ.length] : PAPERS[set.paper] ? set.paper : 'blue');
+const starTile = (c) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' width='18' height='18' preserveAspectRatio='none'><rect width='18' height='18' fill='${c.main}'/><path d='M9.00 1.40L11.22 3.63L14.37 3.63L14.37 6.78L16.60 9.00L14.37 11.22L14.37 14.37L11.22 14.37L9.00 16.60L6.78 14.37L3.63 14.37L3.63 11.22L1.40 9.00L3.63 6.78L3.63 3.63L6.78 3.63Z' fill='none' stroke='${c.line}' stroke-width='1.1'/><circle cx='9' cy='9' r='2.1' fill='${c.core || '#f3ead2'}'/><g fill='${c.spark}'><circle r='2'/><circle cx='18' r='2'/><circle cy='18' r='2'/><circle cx='18' cy='18' r='2'/></g></svg>`).replace(/'/g, '%27')}")`;
+function paintPaper(el, id) {            // put one page's colours on it (or on the whole app, for the ayah window and the meaning strip)
+  if (el.dataset.paper === id) return;
+  el.dataset.paper = id;
+  const c = PAPERS[id], v = { ivory: c.paper, mink: c.ink, blue: c.main, acc: c.acc || c.main, gold: c.gold, line: c.line, hl: c.hl, hold: c.hold, soft: c.soft || '#3b4152', note: c.note || '#7d5a0f', allah: c.allah, prophet: c.prophet, rule: c.rule || '#e3d6b4', medal: c.medal || '#a47a22', star: starTile(c) };
+  for (const k in v) el.style.setProperty('--' + k, v[k]);
+}
+const set = Object.assign({ rec: 'alafasy', lang: 'so', light: 'green', vol: 1, lite: false, basm: true, fs: 28, follow: true, click: true, tl: 'so', mean: false, rmode: 'page', cont: 'on', page: 1, paper: 'blue', names: true }, LS.get('set', {}));
 if (!(REC[set.rec] || set.rec === 'rot')) set.rec = 'alafasy';
 if (!['so', 'en', 'both', 'off'].includes(set.lang)) set.lang = 'so';
 set.fs = clamp(+set.fs || 28, 18, 48); set.vol = clamp(+set.vol, 0, 1); if (isNaN(set.vol)) set.vol = 1;
 set.light = set.light === 'amber' ? 'amber' : 'green'; set.lite = !!set.lite; set.basm = set.basm !== false; set.follow = set.follow !== false;
 if (!['so', 'en', 'both'].includes(set.tl)) set.tl = 'so';     // the meaning's language when it is shown
 if (set.lang !== 'off') set.tl = set.lang;
-set.mean = !!set.mean; set.rmode = set.rmode === 'list' ? 'list' : 'page'; set.cont = set.cont === 'surah' ? 'surah' : 'on'; set.page = clamp(set.page | 0, 1, 604);
+set.mean = !!set.mean; set.names = set.names !== false; set.rmode = set.rmode === 'list' ? 'list' : 'page'; set.cont = set.cont === 'surah' ? 'surah' : 'on'; set.page = clamp(set.page | 0, 1, 604);
+if (set.paper !== 'juz' && !Object.hasOwn(PAPERS, set.paper)) set.paper = 'blue';
 if (!['auto', 'on'].includes(set.bars)) set.bars = matchMedia('(pointer: coarse)').matches ? 'auto' : 'on';   // the menus while reading: by touch they hide, with a mouse they stay
 const saveSet = () => LS.set('set', set);
 
@@ -497,6 +521,7 @@ function ruqyahNote(t) {                 // why this part is in the Ruqyah, and 
   return `<p class="ref">${head}${why ? ' · ' + esc(why) : ''}${ref ? ' (' + esc(ref) + ')' : ''}</p>`;
 }
 async function renderAyah() {
+  if (set.paper === 'juz') rootPaper();
   const t = S.cur || S.preview, boxes = [$('#mushaf'), $('#mushaf2')];
   if (!t) { boxes.forEach((b) => (b.innerHTML = '<p class="empty-hint">' + (favs.length ? 'Tap one of your favourites, or press play.' : 'Press play to start from Al-Fatiha, or pick a surah in Surahs.') + '</p>')); return; }
   if (t.d) {
@@ -511,8 +536,8 @@ async function renderAyah() {
   const head = `<span class="sr">${esc(sName(t.s))} ${t.a ? t.s + ':' + t.a : '· Basmala'}</span><div class="mplate"><b lang="ar" dir="rtl">سورة ${Mushaf.NAME[t.s - 1]}</b></div>`;
   const saj = SAJ.has(t.s + ':' + t.a) ? '<p class="mnote">۩ Sajdah</p>' : '';
   let body;
-  if (t.a === 0) body = `<p class="ar" lang="ar">${esc(BASMALA)}</p>${trHtml(f, 0)}`;
-  else if (d) body = `<p class="ar" lang="ar">${esc(d.ar[t.a - 1])} <span class="n">۝${arNum(t.a)}</span></p>${saj}${trHtml(d, t.a - 1)}`;
+  if (t.a === 0) body = `<p class="ar" lang="ar">${arHtml(1, 1, BASMALA)}</p>${trHtml(f, 0)}`;
+  else if (d) body = `<p class="ar" lang="ar">${arHtml(t.s, t.a, d.ar[t.a - 1])} <span class="n">۝${arNum(t.a)}</span></p>${saj}${trHtml(d, t.a - 1)}`;
   else body = '<p class="empty-hint">The text needs a connection the first time a surah is opened.</p>';
   boxes.forEach((b) => { b.innerHTML = head + body + ruqyahNote(t); b.scrollTop = 0; });   // a long ayah scrolls inside its window: start each one at the top
 }
@@ -1172,7 +1197,7 @@ function show(v) {
   if (v === 'vSurah') renderSurahs();
   if (v === 'vMix') renderMixes();
   document.body.classList.toggle('reading', v === 'vRead');
-  dock();
+  dock(); rootPaper();
   bars(true, 2600);                      // first, so the page is laid out in its final place
   if (v === 'vRead') enterRead();
   try { history.replaceState(null, '', v === 'vPlay' ? location.pathname + location.search : '#' + { vSurah: 'surahs', vMix: 'mixes', vRead: 'read' }[v]); } catch (e) {}
@@ -1448,11 +1473,13 @@ function draw(p, pg) {
   if (!cv || !cv.clientWidth) return;
   const k = Math.min(3, Math.max(2, devicePixelRatio || 1)), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  Mushaf.paint(cv, pg, p, { ink: '#171a22', num: '#1c3f78', gold: '#a47a22' });
+  const c = PAPERS[paperOf(p)]; paintPaper(slot(p), paperOf(p));
+  Mushaf.paint(cv, pg, p, { ink: c.ink, allah: set.names && c.allah, prophet: set.names && c.prophet, num: c.acc || c.main, gold: c.medal || '#a47a22' });
 }
 async function fill(p) {
   const e = slot(p);
   if (!e || e.dataset.on) return;
+  paintPaper(e, paperOf(p));
   e.dataset.on = '1'; e.innerHTML = '<p class="mload">Page ' + p + '</p>';
   const pg = await pageData(p);
   if (!e.dataset.on) return;             // turned away meanwhile
@@ -1476,8 +1503,22 @@ function goPage(p, smooth) {
   MF.scrollTo({ left: x, behavior: smooth && !far && !calm() ? 'smooth' : 'instant' });
 }
 const turn = (d) => goPage((R.goal || R.p) + d, true);
+function rootPaper() {                   // the ayah window and the meaning strip follow the page you look at, or the one being recited
+  const t = playing();
+  paintPaper(document.documentElement, paperOf(curView !== 'vRead' && t ? Mushaf.pageOf(t.s, t.a) : R.p));
+}
+/* the text of an ayah with the Name of Allah in red and the prophets in green. Whole joined words only, so the letters keep their shapes */
+function arHtml(s, a, text) {
+  const m = set.names ? new Map(Names.find(s, a, text).map((x) => [x.i, x])) : null;
+  if (!m || !m.size) return esc(text);
+  return Names.words(text).map((w, i) => { const x = m.get(i); return x ? `${esc(w.slice(0, x.c))}<span class="${x.k === 1 ? 'na' : 'np'}">${esc(w.slice(x.c))}</span>` : esc(w); }).join(' ');
+}
+function setPaper(k) {
+  set.paper = k; rootPaper();
+  for (const e of $$('.mp[data-on="1"]', MF)) if (e.pg) draw(+e.dataset.p, e.pg);
+}
 function onPage(p) {
-  R.p = p; around(p);
+  R.p = p; rootPaper(); around(p);
   const [s] = Mushaf.firstOf(p), here = [s].concat(Mushaf.headsOn(p).map((h) => h.s));
   if (!here.includes(R.sel)) R.sel = s;
   $('#rSel').value = R.sel; R.s = R.sel;
@@ -1606,8 +1647,8 @@ async function renderList() {
   const s = R.s, d = await text(s);
   if (R.s !== s) return;
   if (!d) { $('#rBody').innerHTML = '<p class="mload" style="color:#565b6a">Couldn’t load this surah’s text. Check your connection.</p>'; return; }
-  const bas = s !== 1 && s !== 9 ? `<p class="basm" lang="ar">${esc(BASMALA)}</p>` : '';
-  $('#rBody').innerHTML = bas + '<ol class="ayl">' + d.ar.map((ar, i) => `<li class="ay" data-a="${i + 1}" tabindex="0" aria-label="Ayah ${i + 1}: play from here"><div class="aymeta"><b>${s}:${i + 1}</b><span>${SAJ.has(s + ':' + (i + 1)) ? '۩ Sajdah' : ''}</span><button class="ib" data-from aria-label="Play from ${s}:${i + 1}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></button></div><p class="ar" lang="ar">${esc(ar)}\u00a0<span class="n">۝${arNum(i + 1)}</span></p>${trHtml(d, i)}</li>`).join('') + '</ol>';
+  const bas = s !== 1 && s !== 9 ? `<p class="basm" lang="ar">${arHtml(1, 1, BASMALA)}</p>` : '';
+  $('#rBody').innerHTML = bas + '<ol class="ayl">' + d.ar.map((ar, i) => `<li class="ay" data-a="${i + 1}" tabindex="0" aria-label="Ayah ${i + 1}: play from here"><div class="aymeta"><b>${s}:${i + 1}</b><span>${SAJ.has(s + ':' + (i + 1)) ? '۩ Sajdah' : ''}</span><button class="ib" data-from aria-label="Play from ${s}:${i + 1}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></button></div><p class="ar" lang="ar">${arHtml(s, i + 1, ar)}\u00a0<span class="n">۝${arNum(i + 1)}</span></p>${trHtml(d, i)}</li>`).join('') + '</ol>';
   markRead(false);
 }
 $('#rList').addEventListener('click', (e) => {
@@ -1684,6 +1725,11 @@ const chips = (id, list, cur) => { $(id).innerHTML = list.map(([k, n]) => `<butt
 $('#roJuz').innerHTML = JUZ.map(([s, a], i) => `<option value="${i + 1}">Juz ${i + 1} · page ${Mushaf.pageOf(s, a)}</option>`).join('');
 function renderRo() {
   const list = set.rmode === 'list';
+  const mini = (id) => { const c = PAPERS[id]; return `<i class="pp" style='--ivory:${c.paper};--mink:${c.ink};--gold:${c.gold};--hl:${c.hl};--star:${starTile(c)}'><s></s><s></s><s class="h"></s><s></s><s></s></i>`; };
+  $('#roPaper').innerHTML = Object.keys(PAPERS).map((id) => `<button class="chip pap" data-k="${id}" aria-pressed="${set.paper === id}">${mini(id)}<span>${PAPERS[id].n}</span></button>`).join('')
+    + `<button class="chip pap" data-k="juz" aria-pressed="${set.paper === 'juz'}"><i class="fan">${['rose', 'sea', 'blue'].map(mini).join('')}</i><span>By juz</span></button>`;
+  chips('#roNames', [['on', 'In colour'], ['off', 'Plain']], set.names ? 'on' : 'off');
+  $('#roPaperH').textContent = set.paper === 'juz' ? 'Each juz has its own colour, so you can see how far you have come.' : 'Only the colour changes. The page and its lines stay as printed.';
   chips('#roMode', [['page', 'Printed page'], ['list', 'Larger text']], set.rmode);
   $('#roModeH').textContent = list ? 'One ayah under another, at the size you choose.' : 'The Madinah mushaf as printed: 604 pages, 15 lines, every page ending with a whole ayah.';
   $('#roSize').hidden = !list; $('#fsNow').textContent = `Size ${set.fs}, also used on the player`;
@@ -1696,6 +1742,8 @@ function renderRo() {
 }
 $('#rOpt').addEventListener('click', () => { renderRo(); openSheet('shRead'); });
 const onChip = (id, f) => $(id).addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (c) { f(c.dataset.k); saveSet(); renderRo(); const n = $(`${id} [data-k="${c.dataset.k}"]`); if (n) n.focus(); } });
+onChip('#roPaper', setPaper);
+onChip('#roNames', (k) => { set.names = k === 'on'; setPaper(set.paper); renderAyah(); if (set.rmode === 'list') renderList(); });
 onChip('#roMode', (k) => { if (set.rmode === k) return; if (k === 'page') { const t = playing(); if (!t || t.s !== R.s) R.p = Mushaf.pageOf(R.s, 1); else R.p = Mushaf.pageOf(t.s, t.a); } set.rmode = k; renderRead(); });
 onChip('#roMean', (k) => {
   if (k !== 'off') { set.tl = k; if (set.lang !== 'off') set.lang = k; ui(); renderAyah(); }
